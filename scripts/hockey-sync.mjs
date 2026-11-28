@@ -151,7 +151,7 @@ function matchesFromApi(j) {
   // Partidos aplazados: la federación mantiene la fecha original (sin resultado) además de la nueva.
   // Si hay dos entradas de la misma jornada y mismos equipos, se queda la que tiene resultado (o la más tardía).
   const seen = {};
-  const raw = j.partidos || [];
+  const raw = (j.partidos || []).filter(p => !/suspendido|aplazado/i.test(p.estado || ''));
   raw.forEach(p => {
     const k = p.j + '|' + (p.l && p.l.id) + '|' + (p.v && p.v.id);
     const cur = seen[k];
@@ -210,7 +210,12 @@ async function main() {
     try {
       const compId = new URL(s.url).searchParams.get('id');
       if (!compId || !/^\d+$/.test(compId)) throw new Error('Falta el id de la competición en SOURCES');
-      const api = await betaApi({ tipo: 'torneo', id: compId });
+      let api, lastE;
+      for (let i = 0; i < 4 && !api; i++) {   // reintentos: a veces la web corta la conexión desde los servidores de GitHub
+        try { api = await betaApi({ tipo: 'torneo', id: compId }); }
+        catch (e) { lastE = e; _sess = null; console.log(`  intento ${i + 1}: ${(e && e.cause && (e.cause.code || e.cause.message)) || (e && e.message) || e}`); await sleep(4000 * (i + 1)); }
+      }
+      if (!api) throw lastE;
       const all = matchesFromApi(api);
       if (!all.length) throw new Error('La API no devolvió partidos');
       let standings, via = 'clásica';
