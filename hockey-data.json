@@ -1,5 +1,5 @@
 {
-    "updated":  "2026-11-29T11:52:59.570Z",
+    "updated":  "2026-11-29T12:53:02.247Z",
     "divs":  {
                  "DHA":  {
                              "compId":  "9356",
@@ -1312,13 +1312,13 @@
                                                                 "mov":  0,
                                                                 "team":  "CD TERRASSA HOCKEY",
                                                                 "form":  "GGPPE",
-                                                                "pt":  9,
-                                                                "pj":  10,
+                                                                "pt":  10,
+                                                                "pj":  11,
                                                                 "pg":  3,
-                                                                "pe":  0,
+                                                                "pe":  1,
                                                                 "pp":  7,
-                                                                "gf":  8,
-                                                                "gc":  24,
+                                                                "gf":  10,
+                                                                "gc":  26,
                                                                 "dif":  -16
                                                             },
                                                             {
@@ -1354,13 +1354,13 @@
                                                                 "mov":  0,
                                                                 "team":  "SARDINERO HOCKEY CLUB",
                                                                 "form":  "PPPGE",
-                                                                "pt":  4,
-                                                                "pj":  10,
+                                                                "pt":  5,
+                                                                "pj":  11,
                                                                 "pg":  1,
-                                                                "pe":  1,
+                                                                "pe":  2,
                                                                 "pp":  8,
-                                                                "gf":  6,
-                                                                "gc":  35,
+                                                                "gf":  8,
+                                                                "gc":  37,
                                                                 "dif":  -29
                                                             }
                                                         ],
