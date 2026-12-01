@@ -1,5 +1,5 @@
 {
-    "updated":  "2026-11-29T12:53:02.247Z",
+    "updated":  "2026-12-01T08:53:03.806Z",
     "divs":  {
                  "DHA":  {
                              "compId":  "9356",
@@ -1842,8 +1842,8 @@
                                              },
                                              {
                                                  "jornada":  14,
-                                                 "home":  "REAL GRUPO DE CULTURA COVADONGA",
-                                                 "away":  "REAL CLUB DE CAMPO VILLA DE MADRID",
+                                                 "home":  "CD GINER DE LOS RIOS",
+                                                 "away":  "HC SANT CUGAT ",
                                                  "hs":  null,
                                                  "as":  null,
                                                  "time":  "15:00",
@@ -1851,8 +1851,8 @@
                                              },
                                              {
                                                  "jornada":  14,
-                                                 "home":  "CD GINER DE LOS RIOS",
-                                                 "away":  "HC SANT CUGAT ",
+                                                 "home":  "VALLES ESPORTIU",
+                                                 "away":  "CLUB EGARA",
                                                  "hs":  null,
                                                  "as":  null,
                                                  "time":  "15:00",
@@ -1869,11 +1869,11 @@
                                              },
                                              {
                                                  "jornada":  14,
-                                                 "home":  "VALLES ESPORTIU",
-                                                 "away":  "CLUB EGARA",
+                                                 "home":  "REAL GRUPO DE CULTURA COVADONGA",
+                                                 "away":  "REAL CLUB DE CAMPO VILLA DE MADRID",
                                                  "hs":  null,
                                                  "as":  null,
-                                                 "time":  "15:00",
+                                                 "time":  "16:00",
                                                  "date":  "2026-12-12"
                                              }
                                          ],
@@ -1951,7 +1951,7 @@
                                                             },
                                                             {
                                                                 "pos":  6,
-                                                                "mov":  1,
+                                                                "mov":  0,
                                                                 "team":  "REAL CLUB DE CAMPO VILLA DE MADRID",
                                                                 "form":  "EEPPG",
                                                                 "pt":  12,
@@ -1965,7 +1965,7 @@
                                                             },
                                                             {
                                                                 "pos":  7,
-                                                                "mov":  -1,
+                                                                "mov":  0,
                                                                 "team":  "REAL GRUPO DE CULTURA COVADONGA",
                                                                 "form":  "GPPGE",
                                                                 "pt":  10,
