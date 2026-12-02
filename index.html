@@ -2004,7 +2004,7 @@ function CalTable({events, onCellClick, onDelete, onCycleColor, onEdit, dayLabel
                   if (miniEv && setFocusDay) { setFocusDay(ev.day); return; }
                   onEdit ? onEdit(ev) : (onCycleColor && onCycleColor(ev.id));
                 }}
-                title={miniEv ? DAYS[ev.day] : (onEdit ? 'Click para editar' : '')}
+                title={(miniEv ? DAYS[ev.day] + ' · ' : '') + (ev.title || '(sin título)') + '\n' + fmtTime(ev.h, ev.m) + ' - ' + fmtTime(end.h, end.m)}
                 style={{marginLeft: miniEv ? 0 : (col * 100 / cols) + '%',
                         width: miniEv ? '100%' : 'calc(' + (100 / cols) + '% - 1px)',
                         background: st.bg,
