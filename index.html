@@ -1038,7 +1038,7 @@ const olHash = (ds, ev) => olHsh([olNorm(ev.title), olNorm(ev.notes), ds, (+ev.h
 const olDt = (ds, mins) => new Date(Date.parse(ds + 'T00:00:00Z') + mins * 60000).toISOString().slice(0, 19);
 function olBody(ds, ev) {
   const s = (+ev.h || 0) * 60 + (+ev.m || 0), dur = Math.round((+ev.duration || 1) * 60);
-  return {subject: ev.title || '', body: {contentType: 'text', content: ev.notes || ''},
+  return {subject: ev.title || '', categories: ['@xaviblock'], body: {contentType: 'text', content: ev.notes || ''},
           start: {dateTime: olDt(ds, s), timeZone: OL_TZ}, end: {dateTime: olDt(ds, s + dur), timeZone: OL_TZ}};
 }
 function olRec(o) {
@@ -1107,7 +1107,7 @@ async function olCycle(dRef, upd) {
     const a = A[id];
     const res = await olGraph('POST', '/me/events', {...olBody(a.ds, a.ev), transactionId: id});
     ops++;
-    mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime, t: Date.now()};
+    mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime, t: Date.now(), c: 1};
   }
   // 5) Nuevos de Outlook -> app
   Object.keys(freeO).forEach(h => freeO[h].forEach(x => {
@@ -1131,20 +1131,26 @@ async function olCycle(dRef, upd) {
       else if (ops < OPCAP) {    // lo cambié en la app y lo borraron en Outlook: gana la app
         const res = await olGraph('POST', '/me/events', {...olBody(a.ds, a.ev), transactionId: id + '-' + olHsh(a.hash)});
         ops++;
-        mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime, t: Date.now()};
+        mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime, t: Date.now(), c: 1};
       } else more = true;
       continue;
     }
     const ahCh = a.hash !== m.ah, ohCh = o.lastModifiedDateTime !== m.oh;
     if (ahCh) {
       if (ops >= OPCAP) { more = true; continue; }
-      const res = await olGraph('PATCH', '/me/events/' + encodeURIComponent(m.oid), olBody(a.ds, a.ev));
+      const pb = olBody(a.ds, a.ev); if (id.indexOf('ol') === 0) delete pb.categories;
+      const res = await olGraph('PATCH', '/me/events/' + encodeURIComponent(m.oid), pb);
       ops++;
-      mapSet[id] = {oid: m.oid, ah: a.hash, oh: res.lastModifiedDateTime, t: m.t};
+      mapSet[id] = {oid: m.oid, ah: a.hash, oh: res.lastModifiedDateTime, t: m.t, c: id.indexOf('ol') === 0 ? m.c : 1};
     } else if (ohCh) {
       const rec = olRec(o);
-      if (!rec || rec.hash === m.ah) { mapSet[id] = {oid: m.oid, ah: m.ah, oh: o.lastModifiedDateTime}; continue; }
+      if (!rec || rec.hash === m.ah) { mapSet[id] = {...m, oh: o.lastModifiedDateTime}; continue; }
       appUpd.push({id, expect: a.hash, rec, oh: o.lastModifiedDateTime});
+    } else if (!m.c && id.indexOf('ol') !== 0) {   // una sola vez: categoría @xaviblock en lo ya subido
+      if (ops >= OPCAP) { more = true; continue; }
+      const res = await olGraph('PATCH', '/me/events/' + encodeURIComponent(m.oid), {categories: ['@xaviblock']});
+      ops++;
+      mapSet[id] = {...m, oh: res.lastModifiedDateTime, c: 1};
     }
   }
   // 7) Borrados: solo si se confirman en dos ciclos seguidos y no son masivos
@@ -1190,7 +1196,7 @@ async function olCycle(dRef, upd) {
           f.arr.splice(f.i, 1);
           (d.weeklyCalendar[x.rec.wk] = d.weeklyCalendar[x.rec.wk] || []).push({...f.ev, day: x.rec.day, h: x.rec.h, m: x.rec.m, duration: x.rec.duration, title: x.rec.title, notes: x.rec.notes});
         }
-        d.outlookMap[x.id] = {oid: map[x.id].oid, ah: x.rec.hash, oh: x.oh};
+        d.outlookMap[x.id] = {...map[x.id], ah: x.rec.hash, oh: x.oh};
         delete mapSet[x.id];
       });
       appDel.forEach(x => {
