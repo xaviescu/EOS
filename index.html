@@ -2103,7 +2103,7 @@ function OutlookChip() {
   const hm = ol.last ? new Date(ol.last).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'}) : '';
   if (st === 'off') return <Btn v="sec" onClick={() => OL.connect()} style={sm}>Conectar Outlook</Btn>;
   if (st === 'login') return <Btn v="pri" onClick={() => OL.connect()} style={sm}>Reconectar Outlook</Btn>;
-  if (st === 'paused') return <Btn v="pri" onClick={() => {
+  if (st === 'paused' || (ol.pending > 0 && st !== 'off' && st !== 'login')) return <Btn v="pri" onClick={() => {
     const info = (OL.pendingInfo || []);
     if (!confirm('Borrados pendientes (' + info.length + '):\n\n' + info.slice(0, 25).join('\n') + (info.length > 25 ? '\n…' : '') + '\n\n¿Confirmar?')) return;
     OL.allowBulk = true; OL.run && OL.run(); }} style={sm}>Confirmar {ol.pending} borrados</Btn>;
