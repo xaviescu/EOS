@@ -1202,6 +1202,10 @@ async function olCycle(dRef, upd) {
     });
   }
   OL.pending = bulk ? dO.length + dA.length : 0;
+  OL.pendingInfo = bulk
+    ? dO.map(x => 'Se borraría de OUTLOOK: ' + ((O[x.oid] && O[x.oid].subject) || '?') + ' (' + ((O[x.oid] && O[x.oid].start && O[x.oid].start.dateTime.slice(0, 16).replace('T', ' ')) || '') + ')')
+        .concat(dA.map(x => 'Se borraría de la APP: ' + (A[x.id] ? A[x.id].ev.title + ' (' + A[x.id].ds + ')' : x.id)))
+    : [];
   if (bulk) OL.set({status: 'paused', msg: OL.pending + ' borrados pendientes de confirmar'});
   return more;
 }
@@ -2099,7 +2103,10 @@ function OutlookChip() {
   const hm = ol.last ? new Date(ol.last).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'}) : '';
   if (st === 'off') return <Btn v="sec" onClick={() => OL.connect()} style={sm}>Conectar Outlook</Btn>;
   if (st === 'login') return <Btn v="pri" onClick={() => OL.connect()} style={sm}>Reconectar Outlook</Btn>;
-  if (st === 'paused') return <Btn v="pri" onClick={() => { OL.allowBulk = true; OL.run && OL.run(); }} style={sm}>Confirmar {ol.pending} borrados</Btn>;
+  if (st === 'paused') return <Btn v="pri" onClick={() => {
+    const info = (OL.pendingInfo || []);
+    if (!confirm('Borrados pendientes (' + info.length + '):\n\n' + info.slice(0, 25).join('\n') + (info.length > 25 ? '\n…' : '') + '\n\n¿Confirmar?')) return;
+    OL.allowBulk = true; OL.run && OL.run(); }} style={sm}>Confirmar {ol.pending} borrados</Btn>;
   const label = st === 'syncing' ? 'Outlook…' : st === 'error' ? 'Outlook: error' : 'Outlook ✓ ' + hm;
   return (
     <span style={{display:'inline-flex', gap:4, alignItems:'center'}}>
