@@ -1043,9 +1043,16 @@ function olBody(ds, ev) {
           start: {dateTime: olDt(ds, s), timeZone: OL_TZ}, end: {dateTime: olDt(ds, s + dur), timeZone: OL_TZ}};
 }
 function olRec(o) {
-  if (!o || o.isAllDay || !o.start || !o.end) return null;
+  if (!o || !o.start || !o.end) return null;
   const s = o.start.dateTime, e = o.end.dateTime;
   const ds = s.slice(0, 10);
+  if (o.isAllDay) {   // todo el día (de un solo día): se muestra en la app a las 6:00, solo lectura
+    if (Date.parse(e.slice(0, 19) + 'Z') - Date.parse(s.slice(0, 19) + 'Z') !== 864e5) return null;
+    const w0 = olWk(ds); if (!w0) return null;
+    const r0 = {ds, wk: w0.wk, day: w0.day, h: 6, m: 0, duration: 0.5, title: o.subject || '(sin título)', notes: '', ad: true};
+    r0.hash = olHash(ds, r0);
+    return r0;
+  }
   const mins = Math.round((Date.parse(e.slice(0, 19) + 'Z') - Date.parse(s.slice(0, 19) + 'Z')) / 60000);
   if (!(mins > 0) || mins > 16 * 60) return null;
   const w = olWk(ds); if (!w) return null;
@@ -1092,7 +1099,8 @@ async function olCycle(dRef, upd) {
   Object.keys(O).forEach(oid => {
     if (mappedOids[oid]) return;
     const rec = olRec(O[oid]); if (!rec) return;
-    (freeO[rec.hash] = freeO[rec.hash] || []).push({oid, rec});
+    const fk = rec.ad ? 'ad|' + oid : rec.hash;
+    (freeO[fk] = freeO[fk] || []).push({oid, rec});
   });
   const toPush = [];
   Object.keys(A).forEach(id => {
@@ -1118,12 +1126,18 @@ async function olCycle(dRef, upd) {
     if (mappedOids[x.oid]) return;
     const id = 'ol' + olHsh(x.oid) + olHsh(x.oid, 7);
     imports.push({id, wk: x.rec.wk, rec: x.rec});
-    mapSet[id] = {oid: x.oid, ah: x.rec.hash, oh: O[x.oid].lastModifiedDateTime, v: 2};
+    mapSet[id] = {oid: x.oid, ah: x.rec.hash, oh: O[x.oid].lastModifiedDateTime, v: 2, ...(x.rec.ad ? {ad: 1} : {})};
   }));
   // 6) Ya emparejados
   for (const id of Object.keys(map)) {
     let m = map[id]; const o = O[m.oid], a = A[id];
     if (m.v !== 2 && a && olHashOld(a.ds, a.ev) === m.ah) { m = {...m, ah: a.hash, v: 2}; mapSet[id] = m; }   // migración del hash (ya no incluye notas)
+    if (m.ad) {                  // todo el día: solo Outlook -> app; nunca se toca Outlook
+      if (!allIds[id]) { mapDel.push(id); continue; }
+      if (!a) continue;
+      if (!o) { if (inWin(a.ds) && a.hash === m.ah) { goneNow['O' + id] = OL.gone['O' + id] || now; delA.push({id, hash: a.hash}); } else if (inWin(a.ds)) mapDel.push(id); continue; }
+      continue;
+    }
     if (!allIds[id]) {           // borrado en la app
       if (o) { goneNow['A' + id] = OL.gone['A' + id] || now; delO.push({id, oid: m.oid}); } else mapDel.push(id);
       continue;
