@@ -1034,7 +1034,8 @@ function olWk(ds) {
   if (days < 0 || W > 52) return null;
   return {wk: Y + '-' + W, day: days % 7};
 }
-const olHash = (ds, ev) => olHsh([olNorm(ev.title), olNorm(ev.notes), ds, (+ev.h || 0) * 60 + (+ev.m || 0), Math.round((+ev.duration || 1) * 60)].join('|'));
+const olHashOld = (ds, ev) => olHsh([olNorm(ev.title), olNorm(ev.notes), ds, (+ev.h || 0) * 60 + (+ev.m || 0), Math.round((+ev.duration || 1) * 60)].join('|'));
+const olHash = (ds, ev) => olHsh([olNorm(ev.title), ds, (+ev.h || 0) * 60 + (+ev.m || 0), Math.round((+ev.duration || 1) * 60)].join('|'));
 const olDt = (ds, mins) => new Date(Date.parse(ds + 'T00:00:00Z') + mins * 60000).toISOString().slice(0, 19);
 function olBody(ds, ev) {
   const s = (+ev.h || 0) * 60 + (+ev.m || 0), dur = Math.round((+ev.duration || 1) * 60);
@@ -1049,12 +1050,15 @@ function olRec(o) {
   if (!(mins > 0) || mins > 16 * 60) return null;
   const w = olWk(ds); if (!w) return null;
   const rec = {ds, wk: w.wk, day: w.day, h: +s.slice(11, 13), m: +s.slice(14, 16), duration: mins / 60,
-               title: o.subject || '(sin título)', notes: ((o.body && o.body.content) || '').trim()};
+               title: o.subject || '(sin título)', notes: ''};
   rec.hash = olHash(ds, rec);
   return rec;
 }
 // Un ciclo de sincronización. Devuelve true si quedan operaciones pendientes (para encadenar otro ciclo).
 async function olCycle(dRef, upd) {
+  // Limpieza única: textos largos (enlaces de Teams, etc.) que se importaron de Outlook como notas
+  const dirty = Object.values(dRef.current.weeklyCalendar || {}).some(arr => (arr || []).some(ev => String(ev.id).indexOf('ol') === 0 && ev.notes && (ev.notes.length > 150 || ev.notes.indexOf('http') >= 0)));
+  if (dirty) upd(d => { Object.values(d.weeklyCalendar || {}).forEach(arr => (arr || []).forEach(ev => { if (String(ev.id).indexOf('ol') === 0 && ev.notes && (ev.notes.length > 150 || ev.notes.indexOf('http') >= 0)) ev.notes = ''; })); });
   const D = dRef.current;
   const map = D.outlookMap || {};
   const now = Date.now();
@@ -1097,7 +1101,7 @@ async function olCycle(dRef, upd) {
     const lst = freeO[a.hash];
     if (lst && lst.length) {
       const x = lst.pop();
-      mapSet[id] = {oid: x.oid, ah: a.hash, oh: O[x.oid].lastModifiedDateTime};
+      mapSet[id] = {oid: x.oid, ah: a.hash, oh: O[x.oid].lastModifiedDateTime, v: 2};
       mappedOids[x.oid] = 1;
     } else if (inWin(a.ds)) toPush.push(id);
   });
@@ -1107,18 +1111,19 @@ async function olCycle(dRef, upd) {
     const a = A[id];
     const res = await olGraph('POST', '/me/events', {...olBody(a.ds, a.ev), transactionId: id});
     ops++;
-    mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime, t: Date.now(), c: 2};
+    mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime, t: Date.now(), c: 2, v: 2};
   }
   // 5) Nuevos de Outlook -> app
   Object.keys(freeO).forEach(h => freeO[h].forEach(x => {
     if (mappedOids[x.oid]) return;
     const id = 'ol' + olHsh(x.oid) + olHsh(x.oid, 7);
     imports.push({id, wk: x.rec.wk, rec: x.rec});
-    mapSet[id] = {oid: x.oid, ah: x.rec.hash, oh: O[x.oid].lastModifiedDateTime};
+    mapSet[id] = {oid: x.oid, ah: x.rec.hash, oh: O[x.oid].lastModifiedDateTime, v: 2};
   }));
   // 6) Ya emparejados
   for (const id of Object.keys(map)) {
-    const m = map[id], o = O[m.oid], a = A[id];
+    let m = map[id]; const o = O[m.oid], a = A[id];
+    if (m.v !== 2 && a && olHashOld(a.ds, a.ev) === m.ah) { m = {...m, ah: a.hash, v: 2}; mapSet[id] = m; }   // migración del hash (ya no incluye notas)
     if (!allIds[id]) {           // borrado en la app
       if (o) { goneNow['A' + id] = OL.gone['A' + id] || now; delO.push({id, oid: m.oid}); } else mapDel.push(id);
       continue;
@@ -1131,17 +1136,17 @@ async function olCycle(dRef, upd) {
       else if (ops < OPCAP) {    // lo cambié en la app y lo borraron en Outlook: gana la app
         const res = await olGraph('POST', '/me/events', {...olBody(a.ds, a.ev), transactionId: id + '-' + olHsh(a.hash)});
         ops++;
-        mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime, t: Date.now(), c: 2};
+        mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime, t: Date.now(), c: 2, v: 2};
       } else more = true;
       continue;
     }
     const ahCh = a.hash !== m.ah, ohCh = o.lastModifiedDateTime !== m.oh;
     if (ahCh) {
       if (ops >= OPCAP) { more = true; continue; }
-      const pb = olBody(a.ds, a.ev); if (id.indexOf('ol') === 0) delete pb.categories;
+      const pb = olBody(a.ds, a.ev); delete pb.body; if (id.indexOf('ol') === 0) delete pb.categories;
       const res = await olGraph('PATCH', '/me/events/' + encodeURIComponent(m.oid), pb);
       ops++;
-      mapSet[id] = {oid: m.oid, ah: a.hash, oh: res.lastModifiedDateTime, t: m.t, c: id.indexOf('ol') === 0 ? m.c : 1};
+      mapSet[id] = {oid: m.oid, ah: a.hash, oh: res.lastModifiedDateTime, t: m.t, c: id.indexOf('ol') === 0 ? m.c : 2, v: 2};
     } else if (ohCh) {
       const rec = olRec(o);
       if (!rec || rec.hash === m.ah) { mapSet[id] = {...m, oh: o.lastModifiedDateTime}; continue; }
@@ -1183,7 +1188,7 @@ async function olCycle(dRef, upd) {
       };
       imports.forEach(x => {
         if (find(x.id)) return;
-        (d.weeklyCalendar[x.wk] = d.weeklyCalendar[x.wk] || []).push({id: x.id, day: x.rec.day, h: x.rec.h, m: x.rec.m, duration: x.rec.duration, title: x.rec.title, notes: x.rec.notes});
+        (d.weeklyCalendar[x.wk] = d.weeklyCalendar[x.wk] || []).push({id: x.id, day: x.rec.day, h: x.rec.h, m: x.rec.m, duration: x.rec.duration, title: x.rec.title});
       });
       appUpd.forEach(x => {
         const f = find(x.id); if (!f) return;
@@ -1191,12 +1196,12 @@ async function olCycle(dRef, upd) {
         if (olHash(ds, f.ev) !== x.expect) return;      // lo he tocado mientras tanto: gana la app en el próximo ciclo
         if (x.rec.wk === f.wk) {
           f.ev.day = x.rec.day; f.ev.h = x.rec.h; f.ev.m = x.rec.m; f.ev.duration = x.rec.duration;
-          f.ev.title = x.rec.title; f.ev.notes = x.rec.notes;
+          f.ev.title = x.rec.title;
         } else {
           f.arr.splice(f.i, 1);
-          (d.weeklyCalendar[x.rec.wk] = d.weeklyCalendar[x.rec.wk] || []).push({...f.ev, day: x.rec.day, h: x.rec.h, m: x.rec.m, duration: x.rec.duration, title: x.rec.title, notes: x.rec.notes});
+          (d.weeklyCalendar[x.rec.wk] = d.weeklyCalendar[x.rec.wk] || []).push({...f.ev, day: x.rec.day, h: x.rec.h, m: x.rec.m, duration: x.rec.duration, title: x.rec.title});
         }
-        d.outlookMap[x.id] = {...map[x.id], ah: x.rec.hash, oh: x.oh};
+        d.outlookMap[x.id] = {...map[x.id], ah: x.rec.hash, oh: x.oh, v: 2};
         delete mapSet[x.id];
       });
       appDel.forEach(x => {
