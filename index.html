@@ -1107,7 +1107,7 @@ async function olCycle(dRef, upd) {
     const a = A[id];
     const res = await olGraph('POST', '/me/events', {...olBody(a.ds, a.ev), transactionId: id});
     ops++;
-    mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime};
+    mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime, t: Date.now()};
   }
   // 5) Nuevos de Outlook -> app
   Object.keys(freeO).forEach(h => freeO[h].forEach(x => {
@@ -1120,17 +1120,18 @@ async function olCycle(dRef, upd) {
   for (const id of Object.keys(map)) {
     const m = map[id], o = O[m.oid], a = A[id];
     if (!allIds[id]) {           // borrado en la app
-      if (o) { goneNow['A' + id] = 1; delO.push({id, oid: m.oid}); } else mapDel.push(id);
+      if (o) { goneNow['A' + id] = OL.gone['A' + id] || now; delO.push({id, oid: m.oid}); } else mapDel.push(id);
       continue;
     }
     if (!a) continue;            // existe pero no es mío / fuera de rango
     if (!o) {
       if (!inWin(a.ds)) continue;
-      if (a.hash === m.ah) { goneNow['O' + id] = 1; delA.push({id, hash: a.hash}); }
+      if (m.t && now - m.t < 15 * 60000) continue;       // recién subido: Outlook tarda en listarlo
+      if (a.hash === m.ah) { goneNow['O' + id] = OL.gone['O' + id] || now; delA.push({id, hash: a.hash}); }
       else if (ops < OPCAP) {    // lo cambié en la app y lo borraron en Outlook: gana la app
         const res = await olGraph('POST', '/me/events', {...olBody(a.ds, a.ev), transactionId: id + '-' + olHsh(a.hash)});
         ops++;
-        mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime};
+        mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime, t: Date.now()};
       } else more = true;
       continue;
     }
@@ -1139,7 +1140,7 @@ async function olCycle(dRef, upd) {
       if (ops >= OPCAP) { more = true; continue; }
       const res = await olGraph('PATCH', '/me/events/' + encodeURIComponent(m.oid), olBody(a.ds, a.ev));
       ops++;
-      mapSet[id] = {oid: m.oid, ah: a.hash, oh: res.lastModifiedDateTime};
+      mapSet[id] = {oid: m.oid, ah: a.hash, oh: res.lastModifiedDateTime, t: m.t};
     } else if (ohCh) {
       const rec = olRec(o);
       if (!rec || rec.hash === m.ah) { mapSet[id] = {oid: m.oid, ah: m.ah, oh: o.lastModifiedDateTime}; continue; }
@@ -1147,7 +1148,7 @@ async function olCycle(dRef, upd) {
     }
   }
   // 7) Borrados: solo si se confirman en dos ciclos seguidos y no son masivos
-  const confirmed = k => OL.gone[k];
+  const confirmed = k => OL.gone[k] && now - OL.gone[k] >= 45000;
   const dO = delO.filter(x => confirmed('A' + x.id)), dA = delA.filter(x => confirmed('O' + x.id));
   const bulk = dO.length + dA.length > 5 && !OL.allowBulk;
   let nDel = 0;
