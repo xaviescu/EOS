@@ -30,6 +30,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.75.1/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/dist/msal-browser.min.js"></script>
 <style>
   /* =========================================================
      Design tokens — cámbialos aquí y afectan a toda la app.
@@ -928,6 +929,283 @@ function mergeApply(base, mine, theirs) {
   return mine;
 }
 
+// =====================================================================
+// Sincronización bidireccional con Outlook.com (Microsoft Graph + MSAL)
+// =====================================================================
+const OL_CLIENT_ID = 'c883457f-1117-4169-b872-b6b9305afebd';
+const OL_SCOPES = ['Calendars.ReadWrite'];
+const OL_TZ = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Madrid'; } catch (e) { return 'Europe/Madrid'; } })();
+const OL = {
+  status: 'off', msg: '', last: null, pending: 0, subs: [], app: null,
+  busy: false, again: false, allowBulk: false, run: null, backup: null, gone: {},
+  set(p) { Object.assign(OL, p); OL.subs.slice().forEach(f => f()); },
+  enabled() { try { return localStorage.getItem('eos-ol-on') === '1'; } catch (e) { return false; } },
+  async msal() {
+    if (OL.app) return OL.app;
+    if (typeof msal === 'undefined') throw new Error('No se pudo cargar el componente de Microsoft');
+    const app = new msal.PublicClientApplication({
+      auth: {clientId: OL_CLIENT_ID, authority: 'https://login.microsoftonline.com/consumers',
+             redirectUri: location.origin + location.pathname.replace(/index\.html$/, '')},
+      cache: {cacheLocation: 'localStorage'}
+    });
+    if (app.initialize) await app.initialize();
+    try {
+      const r = await app.handleRedirectPromise();
+      if (r && r.account) app.setActiveAccount(r.account);
+    } catch (e) { console.warn('MSAL redirect', e); }
+    OL.app = app;
+    return app;
+  },
+  async token(interactive) {
+    const app = await OL.msal();
+    const acc = app.getActiveAccount() || app.getAllAccounts()[0];
+    const popupFail = e => e && /popup|empty_window|monitor/i.test(String(e.errorCode || e.message || ''));
+    if (acc) {
+      try { return (await app.acquireTokenSilent({scopes: OL_SCOPES, account: acc})).accessToken; }
+      catch (e) { if (!interactive) throw {needLogin: true}; }
+    } else if (!interactive) throw {needLogin: true};
+    try {
+      const r = await app.loginPopup({scopes: OL_SCOPES, prompt: 'select_account'});
+      app.setActiveAccount(r.account);
+      return r.accessToken;
+    } catch (e) {
+      if (popupFail(e)) { await app.loginRedirect({scopes: OL_SCOPES}); return new Promise(() => {}); }
+      throw e;
+    }
+  },
+  async connect() {
+    try {
+      OL.set({status: 'syncing', msg: 'Conectando…'});
+      await OL.token(true);
+      try { localStorage.setItem('eos-ol-on', '1'); } catch (e) {}
+      let first = false;
+      try { first = localStorage.getItem('eos-ol-backup') !== '1'; localStorage.setItem('eos-ol-backup', '1'); } catch (e) {}
+      if (first && OL.backup) { try { OL.backup(); } catch (e) {} }
+      OL.set({status: 'idle', msg: ''});
+      if (OL.run) OL.run();
+    } catch (e) {
+      OL.set({status: OL.enabled() ? 'login' : 'off', msg: String((e && (e.message || e.errorMessage)) || e)});
+    }
+  },
+  disconnect() {
+    try { localStorage.removeItem('eos-ol-on'); } catch (e) {}
+    OL.set({status: 'off', msg: '', last: null, pending: 0});
+  }
+};
+if (OL.enabled()) OL.status = 'idle';
+function useOL() {
+  const [, f] = useState(0);
+  useEffect(() => {
+    const fn = () => f(x => x + 1);
+    OL.subs.push(fn);
+    return () => { OL.subs = OL.subs.filter(x => x !== fn); };
+  }, []);
+  return OL;
+}
+async function olGraph(method, path, body) {
+  const tok = await OL.token(false);
+  const r = await fetch(path.indexOf('http') === 0 ? path : 'https://graph.microsoft.com/v1.0' + path, {
+    method,
+    headers: {Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json',
+              Prefer: 'outlook.timezone="' + OL_TZ + '", outlook.body-content-type="text"'},
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (r.status === 401) throw {needLogin: true};
+  if (r.status === 204 || (r.status === 404 && method === 'DELETE')) return null;
+  if (!r.ok) {
+    let t = ''; try { t = (await r.json()).error.message; } catch (e) {}
+    throw new Error('Outlook ' + r.status + (t ? ': ' + t : ''));
+  }
+  return r.json();
+}
+const olHsh = (s, seed) => { let h = seed || 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+const olNorm = s => String(s || '').replace(/\s+/g, ' ').trim();
+const olPad = n => String(n).padStart(2, '0');
+function olEvDate(wk, ev) {
+  const p = String(wk).split('-'); const Y = +p[0], W = +p[1];
+  if (!(Y >= 2000 && Y <= 2100) || !(W >= 1 && W <= 52)) return null;
+  const t = new Date(firstMonOf(Y).getTime() + ((W - 1) * 7 + (ev.day || 0)) * 864e5);
+  return t.getUTCFullYear() + '-' + olPad(t.getUTCMonth() + 1) + '-' + olPad(t.getUTCDate());
+}
+function olWk(ds) {
+  const Y = yearOfDateStr(ds);
+  const days = Math.round((Date.parse(ds + 'T00:00:00Z') - firstMonOf(Y).getTime()) / 864e5);
+  const W = Math.floor(days / 7) + 1;
+  if (days < 0 || W > 52) return null;
+  return {wk: Y + '-' + W, day: days % 7};
+}
+const olHash = (ds, ev) => olHsh([olNorm(ev.title), olNorm(ev.notes), ds, (+ev.h || 0) * 60 + (+ev.m || 0), Math.round((+ev.duration || 1) * 60)].join('|'));
+const olDt = (ds, mins) => new Date(Date.parse(ds + 'T00:00:00Z') + mins * 60000).toISOString().slice(0, 19);
+function olBody(ds, ev) {
+  const s = (+ev.h || 0) * 60 + (+ev.m || 0), dur = Math.round((+ev.duration || 1) * 60);
+  return {subject: ev.title || '', body: {contentType: 'text', content: ev.notes || ''},
+          start: {dateTime: olDt(ds, s), timeZone: OL_TZ}, end: {dateTime: olDt(ds, s + dur), timeZone: OL_TZ}};
+}
+function olRec(o) {
+  if (!o || o.isAllDay || !o.start || !o.end) return null;
+  const s = o.start.dateTime, e = o.end.dateTime;
+  const ds = s.slice(0, 10);
+  const mins = Math.round((Date.parse(e.slice(0, 19) + 'Z') - Date.parse(s.slice(0, 19) + 'Z')) / 60000);
+  if (!(mins > 0) || mins > 16 * 60) return null;
+  const w = olWk(ds); if (!w) return null;
+  const rec = {ds, wk: w.wk, day: w.day, h: +s.slice(11, 13), m: +s.slice(14, 16), duration: mins / 60,
+               title: o.subject || '(sin título)', notes: ((o.body && o.body.content) || '').trim()};
+  rec.hash = olHash(ds, rec);
+  return rec;
+}
+// Un ciclo de sincronización. Devuelve true si quedan operaciones pendientes (para encadenar otro ciclo).
+async function olCycle(dRef, upd) {
+  const D = dRef.current;
+  const map = D.outlookMap || {};
+  const now = Date.now();
+  const winS = new Date(now - 60 * 864e5).toISOString().slice(0, 10);
+  const winE = new Date(now + 365 * 864e5).toISOString().slice(0, 10);
+  const inWin = ds => ds > winS && ds < winE;
+  // 1) Outlook
+  const O = {};
+  let url = '/me/calendarView?startDateTime=' + winS + 'T00:00:00Z&endDateTime=' + winE + 'T00:00:00Z&$top=100&$select=id,subject,start,end,isAllDay,isCancelled,lastModifiedDateTime,body';
+  while (url) {
+    const j = await olGraph('GET', url);
+    (j.value || []).forEach(o => { if (!o.isCancelled) O[o.id] = o; });
+    url = j['@odata.nextLink'] || null;
+  }
+  // 2) App (solo mis eventos)
+  const allIds = {}, A = {};
+  Object.keys(D.weeklyCalendar || {}).forEach(wk => (D.weeklyCalendar[wk] || []).forEach(ev => {
+    allIds[ev.id] = 1;
+    if (ev.isStdWeek && (ev.stdSource || 'main') !== 'main') return;
+    const ds = olEvDate(wk, ev); if (!ds) return;
+    A[ev.id] = {ev, wk, ds, hash: olHash(ds, ev)};
+  }));
+  const mapSet = {}, mapDel = [], imports = [], appUpd = [], appDel = [];
+  const delO = [], delA = [], goneNow = {};
+  let ops = 0, more = false;
+  const OPCAP = 60;
+  // 3) Emparejar sin mapa (mismo título/hora) para no duplicar
+  const mappedOids = {};
+  Object.keys(map).forEach(k => { mappedOids[map[k].oid] = 1; });
+  const freeO = {};
+  Object.keys(O).forEach(oid => {
+    if (mappedOids[oid]) return;
+    const rec = olRec(O[oid]); if (!rec) return;
+    (freeO[rec.hash] = freeO[rec.hash] || []).push({oid, rec});
+  });
+  const toPush = [];
+  Object.keys(A).forEach(id => {
+    if (map[id]) return;
+    const a = A[id];
+    const lst = freeO[a.hash];
+    if (lst && lst.length) {
+      const x = lst.pop();
+      mapSet[id] = {oid: x.oid, ah: a.hash, oh: O[x.oid].lastModifiedDateTime};
+      mappedOids[x.oid] = 1;
+    } else if (inWin(a.ds)) toPush.push(id);
+  });
+  // 4) Nuevos de la app -> Outlook
+  for (const id of toPush) {
+    if (ops >= OPCAP) { more = true; break; }
+    const a = A[id];
+    const res = await olGraph('POST', '/me/events', {...olBody(a.ds, a.ev), transactionId: id});
+    ops++;
+    mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime};
+  }
+  // 5) Nuevos de Outlook -> app
+  Object.keys(freeO).forEach(h => freeO[h].forEach(x => {
+    if (mappedOids[x.oid]) return;
+    const id = 'ol' + olHsh(x.oid) + olHsh(x.oid, 7);
+    imports.push({id, wk: x.rec.wk, rec: x.rec});
+    mapSet[id] = {oid: x.oid, ah: x.rec.hash, oh: O[x.oid].lastModifiedDateTime};
+  }));
+  // 6) Ya emparejados
+  for (const id of Object.keys(map)) {
+    const m = map[id], o = O[m.oid], a = A[id];
+    if (!allIds[id]) {           // borrado en la app
+      if (o) { goneNow['A' + id] = 1; delO.push({id, oid: m.oid}); } else mapDel.push(id);
+      continue;
+    }
+    if (!a) continue;            // existe pero no es mío / fuera de rango
+    if (!o) {
+      if (!inWin(a.ds)) continue;
+      if (a.hash === m.ah) { goneNow['O' + id] = 1; delA.push({id, hash: a.hash}); }
+      else if (ops < OPCAP) {    // lo cambié en la app y lo borraron en Outlook: gana la app
+        const res = await olGraph('POST', '/me/events', {...olBody(a.ds, a.ev), transactionId: id + '-' + olHsh(a.hash)});
+        ops++;
+        mapSet[id] = {oid: res.id, ah: a.hash, oh: res.lastModifiedDateTime};
+      } else more = true;
+      continue;
+    }
+    const ahCh = a.hash !== m.ah, ohCh = o.lastModifiedDateTime !== m.oh;
+    if (ahCh) {
+      if (ops >= OPCAP) { more = true; continue; }
+      const res = await olGraph('PATCH', '/me/events/' + encodeURIComponent(m.oid), olBody(a.ds, a.ev));
+      ops++;
+      mapSet[id] = {oid: m.oid, ah: a.hash, oh: res.lastModifiedDateTime};
+    } else if (ohCh) {
+      const rec = olRec(o);
+      if (!rec || rec.hash === m.ah) { mapSet[id] = {oid: m.oid, ah: m.ah, oh: o.lastModifiedDateTime}; continue; }
+      appUpd.push({id, expect: a.hash, rec, oh: o.lastModifiedDateTime});
+    }
+  }
+  // 7) Borrados: solo si se confirman en dos ciclos seguidos y no son masivos
+  const confirmed = k => OL.gone[k];
+  const dO = delO.filter(x => confirmed('A' + x.id)), dA = delA.filter(x => confirmed('O' + x.id));
+  const bulk = dO.length + dA.length > 5 && !OL.allowBulk;
+  let nDel = 0;
+  if (!bulk) {
+    for (const x of dO) {
+      if (ops >= OPCAP) { more = true; break; }
+      await olGraph('DELETE', '/me/events/' + encodeURIComponent(x.oid)); ops++; nDel++;
+      mapDel.push(x.id);
+    }
+    dA.forEach(x => { appDel.push(x); nDel++; mapDel.push(x.id); });
+    OL.allowBulk = false;
+  }
+  OL.gone = goneNow;
+  // 8) Aplicar a la app en una sola actualización (sobre el estado más reciente)
+  if (Object.keys(mapSet).length || mapDel.length || imports.length || appUpd.length || appDel.length) {
+    upd(d => {
+      d.outlookMap = d.outlookMap || {};
+      d.weeklyCalendar = d.weeklyCalendar || {};
+      const find = id => {
+        for (const wk of Object.keys(d.weeklyCalendar)) {
+          const arr = d.weeklyCalendar[wk] || [];
+          const i = arr.findIndex(e => e.id === id);
+          if (i >= 0) return {wk, arr, i, ev: arr[i]};
+        }
+        return null;
+      };
+      imports.forEach(x => {
+        if (find(x.id)) return;
+        (d.weeklyCalendar[x.wk] = d.weeklyCalendar[x.wk] || []).push({id: x.id, day: x.rec.day, h: x.rec.h, m: x.rec.m, duration: x.rec.duration, title: x.rec.title, notes: x.rec.notes});
+      });
+      appUpd.forEach(x => {
+        const f = find(x.id); if (!f) return;
+        const ds = olEvDate(f.wk, f.ev);
+        if (olHash(ds, f.ev) !== x.expect) return;      // lo he tocado mientras tanto: gana la app en el próximo ciclo
+        if (x.rec.wk === f.wk) {
+          f.ev.day = x.rec.day; f.ev.h = x.rec.h; f.ev.m = x.rec.m; f.ev.duration = x.rec.duration;
+          f.ev.title = x.rec.title; f.ev.notes = x.rec.notes;
+        } else {
+          f.arr.splice(f.i, 1);
+          (d.weeklyCalendar[x.rec.wk] = d.weeklyCalendar[x.rec.wk] || []).push({...f.ev, day: x.rec.day, h: x.rec.h, m: x.rec.m, duration: x.rec.duration, title: x.rec.title, notes: x.rec.notes});
+        }
+        d.outlookMap[x.id] = {oid: map[x.id].oid, ah: x.rec.hash, oh: x.oh};
+        delete mapSet[x.id];
+      });
+      appDel.forEach(x => {
+        const f = find(x.id); if (!f) return;
+        if (olHash(olEvDate(f.wk, f.ev), f.ev) !== x.hash) { const i = mapDel.indexOf(x.id); if (i >= 0) mapDel.splice(i, 1); return; }
+        f.arr.splice(f.i, 1);
+      });
+      Object.keys(mapSet).forEach(id => { d.outlookMap[id] = mapSet[id]; });
+      mapDel.forEach(id => { delete d.outlookMap[id]; });
+    });
+  }
+  OL.pending = bulk ? dO.length + dA.length : 0;
+  if (bulk) OL.set({status: 'paused', msg: OL.pending + ' borrados pendientes de confirmar'});
+  return more;
+}
+
 function getCfg() {
   try { return JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); }
   catch (e) { return null; }
@@ -1814,6 +2092,23 @@ function EventModal({form, setForm, onSave, onClose, onDelete, dayLabels}) {
   );
 }
 
+function OutlookChip() {
+  const ol = useOL();
+  const st = ol.status;
+  const sm = {fontSize:12, padding:'6px 14px'};
+  const hm = ol.last ? new Date(ol.last).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'}) : '';
+  if (st === 'off') return <Btn v="sec" onClick={() => OL.connect()} style={sm}>Conectar Outlook</Btn>;
+  if (st === 'login') return <Btn v="pri" onClick={() => OL.connect()} style={sm}>Reconectar Outlook</Btn>;
+  if (st === 'paused') return <Btn v="pri" onClick={() => { OL.allowBulk = true; OL.run && OL.run(); }} style={sm}>Confirmar {ol.pending} borrados</Btn>;
+  const label = st === 'syncing' ? 'Outlook…' : st === 'error' ? 'Outlook: error' : 'Outlook ✓ ' + hm;
+  return (
+    <span style={{display:'inline-flex', gap:4, alignItems:'center'}}>
+      <Btn v="sec" onClick={() => { if (st === 'error' && ol.msg) alert(ol.msg); OL.run && OL.run(); }} style={sm}>{label}</Btn>
+      <span title="Desconectar Outlook en este dispositivo" onClick={() => { if (confirm('¿Desconectar Outlook en este dispositivo? (Los eventos ya sincronizados se quedan.)')) OL.disconnect(); }}
+        style={{cursor:'pointer', color:'var(--muted-soft)', fontSize:14, padding:'0 4px'}}>×</span>
+    </span>
+  );
+}
 function CalendarWidget({selWn, data, upd, goToDay, compact, focusDayIdx}) {
   compact = compact || false;
   const isMobile = useIsMobile();
@@ -1860,7 +2155,8 @@ function CalendarWidget({selWn, data, upd, goToDay, compact, focusDayIdx}) {
       <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', gap:8, flexWrap:'wrap',
                    background:'var(--bg)', padding:'12px 4px 12px 4px'}}>
         <div style={{fontSize:13, color:'var(--muted)', fontWeight:500}}>Week {selWn} {'—'} {weekDatesLabel}</div>
-        <div style={{display:'flex', gap:6, flexWrap:'wrap'}}>
+        <div style={{display:'flex', gap:6, flexWrap:'wrap', alignItems:'center'}}>
+          <OutlookChip/>
           <Btn v="sec" onClick={copyStdWeek} style={{fontSize:12, padding:'6px 14px'}}>Copy Std Week</Btn>
           <Btn onClick={() => setForm({day: focusDay, h:8, m:0, duration:1, title:'', notes:''})}
             style={{fontSize:12, padding:'6px 14px'}}>+ Event</Btn>
@@ -2606,6 +2902,48 @@ function App({bundle, onLogout}) {
     fn(next);
     return next;
   });
+
+  // Outlook: ciclos automáticos (cada 60 s visible, al volver a la app y 4 s después de cambiar el calendario)
+  const olSig = useRef('');
+  const olTimer = useRef(null);
+  useEffect(() => {
+    OL.backup = () => {
+      const blob = new Blob([JSON.stringify(dRef.current, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'eos-xe-backup-antes-outlook-' + todayStr() + '.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+    OL.run = async () => {
+      if (!OL.enabled()) return;
+      if (OL.busy) { OL.again = true; return; }
+      OL.busy = true;
+      OL.set({status: 'syncing', msg: ''});
+      try {
+        const more = await olCycle(dRef, upd);
+        if (OL.pending > 0) OL.set({status: 'paused', last: Date.now()});
+        else OL.set({status: 'ok', msg: '', last: Date.now()});
+        if (more || OL.again) { OL.again = false; setTimeout(() => OL.run && OL.run(), 1500); }
+      } catch (e) {
+        if (e && e.needLogin) OL.set({status: 'login', msg: 'Hay que volver a iniciar sesión en Outlook'});
+        else OL.set({status: 'error', msg: String((e && e.message) || e)});
+      } finally { OL.busy = false; }
+    };
+    const tick = () => { if (document.visibilityState === 'visible' && OL.enabled()) OL.run(); };
+    const iv = setInterval(tick, 60000);
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('focus', tick);
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', tick); window.removeEventListener('focus', tick); OL.run = null; };
+  }, []);
+  useEffect(() => {
+    if (!OL.enabled()) return;
+    const s = JSON.stringify(d.weeklyCalendar || {});
+    if (s === olSig.current) return;
+    olSig.current = s;
+    if (olTimer.current) clearTimeout(olTimer.current);
+    olTimer.current = setTimeout(() => OL.run && OL.run(), 4000);
+  }, [d.weeklyCalendar]);
 
   const exportJSON = () => {
     const blob = new Blob([JSON.stringify(d, null, 2)], {type:'application/json'});
@@ -8076,7 +8414,12 @@ function PrintView({data, onBack}) {
   );
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(<Root/>);
+if (window.opener && /[#&](code|error)=/.test(location.hash)) {
+  // Ventana emergente de inicio de sesión de Microsoft: no cargar la app, MSAL lee el resultado y la cierra.
+  document.getElementById('root').textContent = 'Conectando con Outlook…';
+} else {
+  ReactDOM.createRoot(document.getElementById('root')).render(<Root/>);
+}
 </script>
 </body>
 </html>
