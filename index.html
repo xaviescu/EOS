@@ -2699,11 +2699,29 @@ function SearchPalette({data, onClose, onNavigate}) {
         out.push({type:'Project', text: txt, ctx: wk, tab:'projects'});
       });
     });
-    Object.entries(data.weeklyCalendar || {}).forEach(([wk, arr]) => {
-      (arr || []).forEach(ev => {
-        out.push({type:'Event', text: ev.title || '(untitled)', ctx: (() => { try { const [yy, ww] = wk.split('-').map(Number); const wn = ww + (yy - YEAR) * 52; return dayDate(wn, ev.day).toLocaleDateString('es-ES', {weekday:'short', day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}) + ' · ' + ev.h + ':' + String(ev.m || 0).padStart(2,'0'); } catch (e) { return wk + ' · ' + DAYS[ev.day]; } })(), tab:'diario'});
+    {
+      // Eventos repetidos (cumpleaños anuales, etc.): un solo resultado por título, con la próxima fecha
+      const groups = {};
+      const todayMs = Date.now();
+      Object.entries(data.weeklyCalendar || {}).forEach(([wk, arr]) => {
+        (arr || []).forEach(ev => {
+          let ms = 0, label = wk + ' · ' + DAYS[ev.day];
+          try {
+            const [yy, ww] = wk.split('-').map(Number); const wn = ww + (yy - YEAR) * 52;
+            const dt = dayDate(wn, ev.day); ms = dt.getTime();
+            label = dt.toLocaleDateString('es-ES', {weekday:'short', day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}) + ' · ' + ev.h + ':' + String(ev.m || 0).padStart(2,'0');
+          } catch (e) {}
+          const title = ev.title || '(untitled)';
+          const key = pplNorm(title).replace(/\(\d{4}\)/g, '').replace(/\s+/g, ' ').trim();
+          (groups[key] = groups[key] || []).push({title, ms, label});
+        });
       });
-    });
+      Object.values(groups).forEach(list => {
+        const fut = list.filter(x => x.ms >= todayMs - 864e5).sort((a, b) => a.ms - b.ms);
+        const pick = fut[0] || list.sort((a, b) => b.ms - a.ms)[0];
+        out.push({type:'Event', text: pick.title, ctx: pick.label + (list.length > 1 ? ' · se repite (' + list.length + ' veces)' : ''), tab:'diario'});
+      });
+    }
     (data.stdWeeklyEvents || []).forEach(ev => {
       out.push({type:'Std Event', text: ev.title || '(untitled)', ctx: DAYS[ev.day] + ' ' + ev.h + ':' + String(ev.m || 0).padStart(2,'0'), tab:'procesos'});
     });
