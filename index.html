@@ -8069,6 +8069,17 @@ const lyFmt = (a) => {
   return f(a.d) + (a.e && a.e !== a.d ? '–' + f(a.e) : '');
 };
 const lyTrips = r => (r && r.trips) || [];
+const LY_MONTHS = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const lySumLines = html => {
+  const h = String(html || '');
+  if (!h) return [];
+  try {
+    const doc = new DOMParser().parseFromString('<div>' + h + '</div>', 'text/html');
+    const li = Array.from(doc.querySelectorAll('li')).map(x => x.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (li.length) return li;
+    return Array.from(doc.body.firstChild.children).map(x => x.textContent.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  } catch (e) { return [bkText(h)]; }
+};
 
 function TripModal({y, trip, upd, onClose}) {
   const isMobile = useIsMobile();
@@ -8170,19 +8181,24 @@ function YearModal({y, data, upd, onClose, q0}) {
             <Btn v="sec" onClick={addTrip} style={{fontSize:12, padding:'4px 10px', textTransform:'none', letterSpacing:0}}>+ Viaje</Btn>
           </div>
           {!lyTrips(rec).length && <div style={{fontSize:13, color:'var(--muted)'}}>Aún no hay viajes ni temas.</div>}
-          {lyTrips(rec).map(t => (
-            <div key={t.id} onClick={() => setTrip(t)} style={{...S.card, padding:'10px 14px', marginBottom:6, cursor:'pointer', fontSize:14, color:'var(--text)', fontWeight:500}}>{t.t}</div>
-          ))}
+          <div style={{display:'flex', flexWrap:'wrap', gap:8}}>
+            {lyTrips(rec).map(t => (
+              <div key={t.id} onClick={() => setTrip(t)} style={{background:'var(--brand-soft)', color:'var(--brand)', borderRadius:8, padding:'8px 14px', cursor:'pointer', fontSize:14, fontWeight:500}}>{t.t}</div>
+            ))}
+          </div>
           <div style={{...sec, display:'flex', alignItems:'center', gap:10, flexWrap:'wrap'}}>
             <span>Actividades ({(rec.acts || []).length})</span>
             {!editing && <input value={fq} onChange={e => setFq(e.target.value)} placeholder="Filtrar…" style={{...S.inp, flex:'0 1 220px', fontSize:13, textTransform:'none', letterSpacing:0, fontWeight:400}}/>}
             {editing && <Btn v="sec" onClick={() => setDr(s => ({...s, acts: s.acts.concat([{id:'a' + uid(), d: y + '-01-01', e:'', t:''}])}))} style={{fontSize:12, padding:'4px 10px', textTransform:'none', letterSpacing:0}}>+ Actividad</Btn>}
           </div>
-          {!editing && acts.map(a => (
-            <div key={a.id} style={{display:'flex', gap:12, padding:'6px 0', borderBottom:'1px solid var(--surface-alt)', fontSize:14, color:'var(--text)'}}>
-              <div style={{width: isMobile ? 82 : 110, flexShrink:0, color:'var(--muted)', fontVariantNumeric:'tabular-nums'}}>{lyFmt(a)}</div>
-              <div style={{flex:1, minWidth:0, wordBreak:'break-word'}}>{a.t}</div>
-            </div>
+          {!editing && acts.map((a, i) => (
+            <React.Fragment key={a.id}>
+              {(i === 0 || acts[i - 1].d.slice(5, 7) !== a.d.slice(5, 7)) && <div style={{fontSize:13, fontWeight:700, color:'var(--brand)', margin: i === 0 ? '4px 0 4px' : '16px 0 4px', paddingBottom:3, borderBottom:'1px solid var(--border)'}}>{LY_MONTHS[Number(a.d.slice(5, 7)) - 1]}</div>}
+              <div style={{display:'flex', gap:12, padding:'5px 0', fontSize:14, color:'var(--text)', lineHeight:1.45}}>
+                <div style={{width: isMobile ? 78 : 96, flexShrink:0, color:'var(--muted)', fontVariantNumeric:'tabular-nums'}}>{lyFmt(a)}</div>
+                <div style={{flex:1, minWidth:0, wordBreak:'break-word'}}>{a.t}</div>
+              </div>
+            </React.Fragment>
           ))}
           {!editing && !acts.length && <div style={{fontSize:13, color:'var(--muted)'}}>{(rec.acts || []).length ? 'Nada coincide con el filtro.' : 'Aún no hay actividades.'}</div>}
           {editing && dr.acts.map((a, i) => (
@@ -8229,32 +8245,24 @@ function LifeYearsTab({data, upd, go}) {
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar en todos los años…" style={{...S.inp, flex:'1 1 160px', maxWidth:360, fontSize:13}}/>
       </div>
       {!years.length && <div style={{...S.card, color:'var(--muted)', fontSize:13}}>Aún no hay años. Pulsa "+ Año".</div>}
-      {years.length > 0 && !isMobile && (
-        <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'calc(100vh - 215px)', minHeight:200}}>
-          <table style={{width:'100%', borderCollapse:'collapse'}}>
-            <thead><tr><th style={th}>Año</th><th style={{...th, minWidth:360}}>Resumen</th><th style={th}>Viajes</th><th style={th}>Actividades</th></tr></thead>
-            <tbody>
-              {list.map(y => (
-                <tr key={y} onClick={() => setOpen({y, q:'', trip:''})} style={{cursor:'pointer'}}>
-                  <td style={{...td, fontWeight:700, fontSize:15}}>{y}</td>
-                  <td style={{...td, color:'var(--muted)'}}>{sumTxt(y).slice(0, 260)}{sumTxt(y).length > 260 ? '…' : ''}</td>
-                  <td style={td}>{lyTrips(ys[y]).length}</td>
-                  <td style={td}>{(ys[y].acts || []).length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {years.length > 0 && isMobile && list.map(y => (
-        <div key={y} onClick={() => setOpen({y, q:'', trip:''})} style={{...S.card, padding:'10px 12px', marginBottom:8}}>
-          <div style={{display:'flex', justifyContent:'space-between'}}>
-            <div style={{fontWeight:700, fontSize:16, color:'var(--text)'}}>{y}</div>
-            <div style={{fontSize:12, color:'var(--muted)'}}>{lyTrips(ys[y]).length} viajes · {(ys[y].acts || []).length} act.</div>
+      {list.map(y => {
+        const lines = lySumLines(ys[y].summary), trips = lyTrips(ys[y]), na = (ys[y].acts || []).length;
+        return (
+          <div key={y} onClick={() => setOpen({y, q:'', trip:''})} style={{...S.card, display:'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 6 : 22, cursor:'pointer', padding: isMobile ? '12px 14px' : '16px 20px', marginBottom:10}}>
+            <div style={{width: isMobile ? 'auto' : 76, flexShrink:0, fontSize: isMobile ? 22 : 30, fontWeight:700, color:'var(--brand)', lineHeight:1.1}}>{y}</div>
+            <div style={{flex:1, minWidth:0}}>
+              {lines.length === 0 && <div style={{fontSize:13, color:'var(--muted)'}}>Sin resumen.</div>}
+              {lines.map((l, i) => <div key={i} style={{fontSize:14, color:'var(--text)', lineHeight:1.45, padding:'2px 0', wordBreak:'break-word'}}>{l}</div>)}
+              {(trips.length > 0 || na > 0) && (
+                <div style={{display:'flex', gap:6, flexWrap:'wrap', alignItems:'center', marginTop:10}}>
+                  {trips.map(t => <span key={t.id} onClick={e => { e.stopPropagation(); setOpen({y, q:'', trip:t.id}); }} style={{background:'var(--brand-soft)', color:'var(--brand)', borderRadius:12, padding:'2px 10px', fontSize:12, cursor:'pointer'}}>{t.t.length > 38 ? t.t.slice(0, 38) + '…' : t.t}</span>)}
+                  {na > 0 && <span style={{fontSize:12, color:'var(--muted)', marginLeft:4}}>{na} actividades</span>}
+                </div>
+              )}
+            </div>
           </div>
-          {sumTxt(y) && <div style={{fontSize:12, color:'var(--text)', marginTop:4}}>{sumTxt(y).slice(0, 160)}{sumTxt(y).length > 160 ? '…' : ''}</div>}
-        </div>
-      ))}
+        );
+      })}
       {open && <YearModal key={open.y} y={open.y} data={data} upd={upd} q0={open.q} onClose={() => setOpen(null)}/>}
       {open && open.trip && <TripOpener y={open.y} id={open.trip} data={data} upd={upd} onClose={() => setOpen(o => ({...o, trip:''}))}/>}
     </div>
