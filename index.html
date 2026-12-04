@@ -7164,6 +7164,108 @@ function DrinkModal({item, origins, styles, makers, upd, onClose}) {
   );
 }
 
+function drShrinkURL(u, cb) {
+  const im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, 420 / Math.max(im.width, im.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    cb(c.toDataURL('image/jpeg', 0.7));
+  };
+  im.onerror = () => cb('');
+  im.src = u;
+}
+
+function drBig(file, cb) {
+  const rd = new FileReader();
+  rd.onload = () => {
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1100 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      cb(c.toDataURL('image/jpeg', 0.8));
+    };
+    im.onerror = () => cb('');
+    im.src = rd.result;
+  };
+  rd.readAsDataURL(file);
+}
+
+function DrImport({data, upd, onClose, onResult}) {
+  const [mode, setMode] = useState('foto');
+  const [txt, setTxt] = useState('');
+  const [img, setImg] = useState('');
+  const [key, setKey] = useState(data.aiKey || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const camRef = useRef(null), galRef = useRef(null);
+  const pick = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) drBig(f, setImg); };
+  const run = async () => {
+    const k = key.trim();
+    if (!k) { setErr('Pega tu API key de Anthropic.'); return; }
+    if (mode === 'foto' && !img) { setErr('Haz o elige una foto.'); return; }
+    if (mode !== 'foto' && !txt.trim()) { setErr(mode === 'web' ? 'Pega la dirección web.' : 'Escribe el nombre.'); return; }
+    if (k !== data.aiKey) upd(d => { d.aiKey = k; });
+    setBusy(true); setErr('');
+    const prompt = 'Identifica esta bebida (vino, cerveza o licor) y completa su ficha usando búsqueda web. ' +
+      (mode === 'foto' ? 'Te paso una foto de la botella/etiqueta. ' : mode === 'web' ? 'Lee esta página y extrae los datos: ' + txt.trim() + ' ' : 'Nombre: ' + txt.trim() + '. ') +
+      'Responde SOLO con un objeto JSON (sin texto ni markdown) con estas claves: ' +
+      '"name" (nombre completo comercial), "cat" (uno de: ' + DR_CATS.join(', ') + '), "style" (p.ej. Tinto Crianza, Lager, Single Malt, London Dry), "maker" (bodega/marca/destilería), "origin" (D.O./región/país), "year" (añada o años de envejecimiento, texto), "abv" (grados, número), "grapes" (uvas o ingredientes principales), "price" (precio aproximado en euros en España, número), "pairing" (maridaje breve), "url" (web oficial o ficha), "photo" (URL directa de una imagen del producto, o ""), "notes" (una frase de cata o descripción). Si no sabes un dato, usa "" o 0. No inventes.';
+    const content = [];
+    if (mode === 'foto') content.push({type:'image', source:{type:'base64', media_type:'image/jpeg', data: img.split(',')[1]}});
+    content.push({type:'text', text: prompt});
+    try {
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method:'POST',
+        headers:{'content-type':'application/json', 'x-api-key':k, 'anthropic-version':'2023-06-01', 'anthropic-dangerous-direct-browser-access':'true'},
+        body: JSON.stringify({model:'claude-sonnet-5-5', max_tokens:2000, tools:[{type:'web_search_20250305', name:'web_search', max_uses:4}], messages:[{role:'user', content}]})
+      });
+      const j = await r.json();
+      if (!r.ok) throw new Error((j.error && j.error.message) || ('Error ' + r.status));
+      const t = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+      const m = t.match(/\{[\s\S]*\}/);
+      if (!m) throw new Error('No pude extraer los datos. Prueba con otro dato o una foto más clara.');
+      const o = JSON.parse(m[0]);
+      const rec = {name: String(o.name || '').trim(), cat: DR_CATS.indexOf(o.cat) >= 0 ? o.cat : 'Otro', style: o.style || '', maker: o.maker || '', origin: o.origin || '',
+        year: o.year ? String(o.year) : '', abv: parseFloat(o.abv) || 0, grapes: o.grapes || '', price: parseFloat(o.price) || 0, score: 0, status: 'T', where: '',
+        pairing: o.pairing || '', rebuy: '', photo: '', url: o.url || (mode === 'web' ? txt.trim() : ''), notes: o.notes || ''};
+      if (mode === 'foto') drShrinkURL(img, p => { rec.photo = p; onResult(rec); });
+      else { rec.photo = /^https?:\/\//.test(o.photo || '') ? o.photo : ''; onResult(rec); }
+    } catch (e) { setErr(String((e && e.message) || e)); setBusy(false); }
+  };
+  const tabBtn = (k, l) => <button key={k} onClick={() => { setMode(k); setErr(''); }} style={{flex:1, padding:'8px 4px', fontSize:13, border:'1px solid var(--border)', borderRadius:8, cursor:'pointer',
+    background: mode === k ? 'var(--brand)' : 'var(--surface)', color: mode === k ? '#fff' : 'var(--text)', fontWeight:600}}>{l}</button>;
+  return (
+    <Modal onClose={busy ? () => {} : onClose}>
+      <div style={{fontWeight:700, fontSize:16, marginBottom:12}}>Importar bebida</div>
+      <div style={{display:'flex', gap:6, marginBottom:12}}>{tabBtn('foto', 'Foto')}{tabBtn('nombre', 'Nombre')}{tabBtn('web', 'Web')}</div>
+      {mode === 'foto' && (
+        <div style={{marginBottom:10}}>
+          <input ref={camRef} type="file" accept="image/*" capture="environment" onChange={pick} style={{display:'none'}}/>
+          <input ref={galRef} type="file" accept="image/*" onChange={pick} style={{display:'none'}}/>
+          <div style={{display:'flex', gap:8, marginBottom:8}}>
+            <Btn onClick={() => camRef.current && camRef.current.click()} style={{flex:1, fontSize:13}}>Hacer foto</Btn>
+            <Btn v="sec" onClick={() => galRef.current && galRef.current.click()} style={{flex:1, fontSize:13}}>Elegir imagen</Btn>
+          </div>
+          {img && <img src={img} alt="" style={{maxWidth:'100%', maxHeight:200, display:'block', margin:'0 auto', borderRadius:6}}/>}
+        </div>
+      )}
+      {mode !== 'foto' && <input value={txt} onChange={e => setTxt(e.target.value)} autoFocus placeholder={mode === 'web' ? 'https://…' : 'p.ej. Vega Sicilia Único 2012'} style={{...S.inp, marginBottom:10}}/>}
+      <label style={S.lbl}>API key de Anthropic (se guarda cifrada con tu PIN)</label>
+      <input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="sk-ant-…" style={{...S.inp, marginBottom:10}}/>
+      {err && <div style={{color:'var(--err-line)', fontSize:12, marginBottom:8}}>{err}</div>}
+      {busy && <div style={{color:'var(--muted)', fontSize:12, marginBottom:8}}>Identificando y buscando en la web… (10–30 s)</div>}
+      <div style={{display:'flex', justifyContent:'flex-end', gap:8}}>
+        <Btn v="sec" onClick={onClose} disabled={busy}>Cancelar</Btn>
+        <Btn onClick={run} disabled={busy}>{busy ? 'Buscando…' : 'Identificar'}</Btn>
+      </div>
+    </Modal>
+  );
+}
+
 function DrinksTab({data, upd}) {
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
@@ -7176,6 +7278,7 @@ function DrinksTab({data, upd}) {
   const [sort, setSort] = useState({k:'name', dir:1});
   const [edit, setEdit] = useState(null);
   const [hov, setHov] = useState(null);
+  const [imp, setImp] = useState(false);
   const all = Object.keys(data.drinks || {}).map(id => ({id, ...data.drinks[id]}));
   useEffect(() => {
     if (!data.drinksSeeded || data.drinksSeeded2) return;
@@ -7222,6 +7325,7 @@ function DrinksTab({data, upd}) {
     <div>
       <PageTitle icon="drinks" right={<>
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length} · nota media {avg}</span>
+        <Btn v="sec" onClick={() => setImp(true)} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
         <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Bebida</Btn>
       </>}>Drinks</PageTitle>
       <div style={{display:'flex', gap:6, alignItems:'center', flexWrap: isMobile ? 'wrap' : 'nowrap', marginBottom:12}}>
@@ -7285,6 +7389,7 @@ function DrinksTab({data, upd}) {
         </div>
       )}
       {hov && !edit && <img src={hov.url} referrerPolicy="no-referrer" style={{position:'fixed', left:hov.x, top:hov.y, width:150, height:225, objectFit:'contain', borderRadius:6, boxShadow:'0 8px 30px rgba(0,0,0,0.35)', zIndex:40, pointerEvents:'none', background:'#fff'}}/>}
+      {imp && <DrImport data={data} upd={upd} onClose={() => setImp(false)} onResult={rec => { setImp(false); setEdit({...blank, ...rec}); }}/>}
       {edit && <DrinkModal key={edit.id || 'new'} item={edit} origins={origins} styles={styles} makers={makers} upd={upd} onClose={() => setEdit(null)}/>}
     </div>
   );
