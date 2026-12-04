@@ -6637,13 +6637,15 @@ function PeopleTab({data, upd, mode, go, goMeeting}) {
   const showDetail = !isMobile || !!(cur || edit);
   return (
     <div>
-      <PageTitle icon={isG ? 'gifts' : 'people'}>{isG ? 'Presents' : 'People'}</PageTitle>
+      <PageTitle icon={isG ? 'gifts' : 'people'} right={<>
+        <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length}</span>
+        {!isMobile && !isG && <Btn v="sec" onClick={doExport} disabled={busy || !all.length} style={{fontSize:12, padding:'6px 14px'}}>{busy ? 'Generando…' : 'Export Word'}</Btn>}
+        <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
+        <Btn onClick={() => { setSel(null); setEdit({id:null, name:'', text:''}); }} style={{fontSize:12, padding:'6px 14px'}}>{isG ? '+ Ocasión' : '+ Persona'}</Btn>
+      </>}>{isG ? 'Presents' : 'People'}</PageTitle>
       <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:12}}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar en nombres y notas…"
           style={{...S.inp, flex:1, minWidth:160, maxWidth:360}}/>
-        <Btn onClick={() => { setSel(null); setEdit({id:null, name:'', text:''}); }} style={{fontSize:12, padding:'6px 14px'}}>{isG ? '+ Ocasión' : '+ Persona'}</Btn>
-        <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
-        {!isMobile && !isG && <Btn v="sec" onClick={doExport} disabled={busy || !all.length} style={{fontSize:12, padding:'6px 14px'}}>{busy ? 'Generando…' : 'Export Word'}</Btn>}
       </div>
       {imp != null && (
         <div style={{...S.card, marginBottom:12}}>
@@ -7097,17 +7099,18 @@ function BooksTab({data, upd, go}) {
   const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'middle'};
   return (
     <div>
-      <PageTitle icon="books">Books</PageTitle>
+      <PageTitle icon="books" right={<>
+        <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length} · nota media {avg}{topic || nq ? ' (selección)' : ''}</span>
+        {!isMobile && <Btn v="sec" onClick={findCovers} disabled={!!cov} style={{fontSize:12, padding:'6px 14px'}}>{cov ? 'Portadas ' + cov.i + '/' + cov.n : 'Buscar portadas'}</Btn>}
+        <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
+        <Btn onClick={() => setEdit({id:null, n:'', code:'', title:'', author:'', read:todayStr(), sum:'', fmt:'', paper:false, score:0, topic:'', comments:'', summary:''})} style={{fontSize:12, padding:'6px 14px'}}>+ Libro</Btn>
+      </>}>Books</PageTitle>
       <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:12}}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar título, autor, tema, resumen…" style={{...S.inp, flex:1, minWidth:160, maxWidth:340}}/>
         <select value={topic} onChange={e => setTopic(e.target.value)} style={{...S.inp, width:'auto'}}>
           <option value="">Todos los temas</option>
           {topics.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
-        <Btn onClick={() => setEdit({id:null, n:'', code:'', title:'', author:'', read:todayStr(), sum:'', fmt:'', paper:false, score:0, topic:'', comments:'', summary:''})} style={{fontSize:12, padding:'6px 14px'}}>+ Libro</Btn>
-        <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
-        {!isMobile && <Btn v="sec" onClick={findCovers} disabled={!!cov} style={{fontSize:12, padding:'6px 14px'}}>{cov ? 'Portadas ' + cov.i + '/' + cov.n : 'Buscar portadas'}</Btn>}
-        <span style={{fontSize:12, color:'var(--muted)'}}>{list.length}/{all.length} libros · nota media {avg}{topic || nq ? ' (selección)' : ''}</span>
       </div>
       {miss && (
         <div style={{...S.card, marginBottom:12}}>
@@ -7344,8 +7347,8 @@ function RestTab({data, upd, go}) {
     <div>
       <PageTitle icon="rests" right={<>
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length} · nota media {avg}</span>
-        <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Restaurante</Btn>
         <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
+        <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Restaurante</Btn>
       </>}>Restaurants</PageTitle>
       <div style={{display:'flex', gap:6, alignItems:'center', flexWrap: isMobile ? 'wrap' : 'nowrap', marginBottom:12}}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar…" style={{...S.inp, flex:'1 1 120px', minWidth:100, maxWidth:260, fontSize:13}}/>
