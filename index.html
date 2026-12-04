@@ -2711,8 +2711,8 @@ function SearchPalette({data, onClose, onNavigate}) {
       if (note) out.push({type:'Highlight', text: note, ctx: date, tab:'diario', selDay: date});
     });
     const add = (type, text, ctx, tab, kind, id, hay) => out.push({type, text: text || '(sin nombre)', ctx: ctx || '', tab, open: {k: kind, id}, hay: hay || ''});
-    Object.keys(data.people || {}).forEach(id => { const p = data.people[id]; add('Person', p.name, 'People', 'people', 'person', id, p.name + ' ' + (p.text || '')); });
-    Object.keys(data.gifts || {}).forEach(id => { const p = data.gifts[id]; add('Present', p.name, 'Presents', 'gifts', 'gift', id, p.name + ' ' + (p.text || '')); });
+    Object.keys(data.people || {}).forEach(id => { const p = data.people[id]; add('Person', p.name, 'People', 'people', 'person', id, p.name + ' ' + bkText(p.text)); });
+    Object.keys(data.gifts || {}).forEach(id => { const p = data.gifts[id]; add('Present', p.name, 'Presents', 'gifts', 'gift', id, p.name + ' ' + bkText(p.text)); });
     Object.keys(data.meetings || {}).forEach(id => {
       const m = data.meetings[id];
       const names = (m.pids || []).filter(x => data.people && data.people[x]).map(x => data.people[x].name).concat(String(m.people || '').split(/[,;]/).map(x => x.trim()).filter(Boolean));
@@ -6372,6 +6372,46 @@ function pplLines(text) {
   });
   return out;
 }
+
+// Notas de People/Presents: texto plano antiguo (líneas con guion) o HTML con formato
+function pplHtml(text) {
+  const t = String(text || '');
+  if (/<[a-z]/i.test(t)) return t;
+  const lines = pplLines(t);
+  let out = '', depth = 0; const li = {};
+  const closeTo = n => { while (depth > n) { if (li[depth]) { out += '</li>'; li[depth] = false; } out += '</ul>'; depth--; } };
+  lines.forEach(x => {
+    if (x.bullet) {
+      const target = x.lvl + 1;
+      while (depth < target) { if (depth > 0 && !li[depth]) { out += '<li>'; li[depth] = true; } out += '<ul>'; depth++; li[depth] = false; }
+      closeTo(target);
+      if (li[depth]) out += '</li>';
+      out += '<li>' + rtEsc(x.t); li[depth] = true;
+    } else { closeTo(0); out += '<p>' + rtEsc(x.t) + '</p>'; }
+  });
+  closeTo(0);
+  return out;
+}
+function pplLinesAny(text) {
+  const t = String(text || '');
+  if (!/<[a-z]/i.test(t)) return pplLines(t);
+  const doc = new DOMParser().parseFromString('<div>' + t + '</div>', 'text/html');
+  const out = [];
+  const own = li => Array.from(li.childNodes).filter(n => !(n.nodeType === 1 && /^(ul|ol)$/i.test(n.tagName))).map(n => n.textContent).join('').replace(/\s+/g, ' ').trim();
+  const walk = (node, lvl) => {
+    Array.from(node.children).forEach(c => {
+      const tag = c.tagName.toLowerCase();
+      if (tag === 'ul' || tag === 'ol') {
+        Array.from(c.children).forEach(li => { const x = own(li); if (x) out.push({lvl, bullet: true, t: x}); walk(li, lvl + 1); });
+      } else {
+        const x = c.textContent.replace(/\s+/g, ' ').trim();
+        if (x) out.push({lvl: 0, bullet: false, t: x});
+      }
+    });
+  };
+  walk(doc.body.firstChild, 0);
+  return out;
+}
 // Convierte texto pegado de OneNote (viñetas con sangría) en fichas
 function pplParse(raw) {
   const lines = String(raw || '').replace(/\r/g, '').replace(/ /g, ' ').split('\n').map(l => {
@@ -6420,7 +6460,7 @@ async function pplExportWord(list) {
     const L = (pplNorm(p.name).charAt(0) || '#').toUpperCase();
     if (L !== letter) { letter = L; kids.push(new Paragraph({text: L, heading: HeadingLevel.HEADING_1})); }
     kids.push(new Paragraph({text: p.name, heading: HeadingLevel.HEADING_2}));
-    pplLines(p.text).forEach(x => {
+    pplLinesAny(p.text).forEach(x => {
       if (x.bullet) kids.push(new Paragraph({children: [new TextRun(x.t)], bullet: {level: Math.min(x.lvl, 8)}}));
       else kids.push(new Paragraph({children: [new TextRun(x.t)], indent: {left: 360 * (x.lvl + 1)}}));
     });
@@ -6452,6 +6492,57 @@ function giftLines(lines) {
   const yr = g => { const m = String(g[0].t).match(/^(\d{4})/); return m ? +m[1] : 0; };
   return groups.map((g, i) => ({g, i, y: yr(g)})).sort((a, b) => (b.y - a.y) || (a.i - b.i)).reduce((o, x) => o.concat(x.g), []);
 }
+function RichEditor({initial, onChange, minHeight}) {
+  const edRef = useRef(null);
+  useEffect(() => { if (edRef.current) edRef.current.innerHTML = initial || ''; }, []);
+  const onInput = () => { if (edRef.current) onChange(rtClean(edRef.current.innerHTML)); };
+  const cmd = (c, v) => { if (edRef.current) edRef.current.focus(); document.execCommand(c, false, v || null); onInput(); };
+  const onPaste = e => {
+    e.preventDefault();
+    const h = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain');
+    document.execCommand('insertHTML', false, h ? rtClean(h) : rtFromPlain(t));
+    onInput();
+  };
+  const depthOf = el => { let d = 0, p = el.parentElement; while (p && p !== edRef.current) { if (/^(ol|ul)$/i.test(p.tagName)) d++; p = p.parentElement; } return d; };
+  const numFix = mode => {
+    const sel = window.getSelection();
+    const el = sel && sel.anchorNode ? (sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode) : null;
+    const ol = el && el.closest ? el.closest('ol') : null;
+    if (!ol || !edRef.current || !edRef.current.contains(ol)) { alert('Coloca el cursor dentro de una lista numerada.'); return; }
+    if (mode === 'restart') ol.removeAttribute('start');
+    else {
+      const all = Array.from(edRef.current.querySelectorAll('ol')), i = all.indexOf(ol), dp = depthOf(ol);
+      let prev = null;
+      for (let k = i - 1; k >= 0; k--) { if (!all[k].contains(ol) && depthOf(all[k]) === dp) { prev = all[k]; break; } }
+      if (!prev) { alert('No hay una lista numerada anterior de la que continuar.'); return; }
+      ol.setAttribute('start', String((parseInt(prev.getAttribute('start')) || 1) + prev.children.length));
+    }
+    onInput();
+  };
+  const tb = {border:'1px solid var(--border)', background:'var(--surface)', borderRadius:4, padding:'4px 7px', fontSize:12.5, cursor:'pointer', color:'var(--text)', minWidth:26, whiteSpace:'nowrap', flexShrink:0};
+  const B = (label, fn, extra, title) => <button style={{...tb, ...(extra || {})}} title={title} onMouseDown={e => { e.preventDefault(); fn(); }}>{label}</button>;
+  return (
+    <div>
+      <div style={{display:'flex', gap:4, alignItems:'center', flexWrap:'nowrap', overflowX:'auto', marginBottom:8}}>
+        {B('B', () => cmd('bold'), {fontWeight:700})}
+        {B('I', () => cmd('italic'), {fontStyle:'italic'})}
+        {B('U', () => cmd('underline'), {textDecoration:'underline'})}
+        {B('• Lista', () => cmd('insertUnorderedList'))}
+        {B('1. Lista', () => cmd('insertOrderedList'))}
+        {B('↻ Seguir nº', () => numFix('continue'), null, 'Seguir la numeración de la lista anterior')}
+        {B('1 Reiniciar', () => numFix('restart'), null, 'Empezar esta lista en 1')}
+        {B('Título', () => cmd('formatBlock', 'h2'))}
+        {B('Subtít.', () => cmd('formatBlock', 'h3'))}
+        {B('Texto', () => cmd('formatBlock', 'p'))}
+        {B('←', () => cmd('outdent'), null, 'Reducir sangría')}
+        {B('→', () => cmd('indent'), null, 'Aumentar sangría')}
+        {B('Limpiar', () => cmd('removeFormat'))}
+      </div>
+      <div ref={edRef} className="rich" contentEditable suppressContentEditableWarning onInput={onInput} onPaste={onPaste}
+        style={{minHeight: minHeight || 280, minWidth:0, maxWidth:'100%', overflowX:'hidden', touchAction:'pan-y', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', outline:'none', background:'var(--surface)'}}/>
+    </div>
+  );
+}
 function PeopleTab({data, upd, mode, go, goMeeting}) {
   const isG = mode === 'gifts';
   const FIELD = isG ? 'gifts' : 'people';
@@ -6467,7 +6558,7 @@ function PeopleTab({data, upd, mode, go, goMeeting}) {
   const all = Object.keys(data[FIELD] || {}).map(id => ({id, ...data[FIELD][id]}))
     .sort((a, b) => isG ? (giftKey(a.name) - giftKey(b.name)) || pplNorm(a.name).localeCompare(pplNorm(b.name), 'es') : pplNorm(a.name).localeCompare(pplNorm(b.name), 'es'));
   const nq = pplNorm(q.trim());
-  const list = nq ? all.filter(p => pplNorm(p.name).indexOf(nq) >= 0 || pplNorm(p.text).indexOf(nq) >= 0) : all;
+  const list = nq ? all.filter(p => pplNorm(p.name).indexOf(nq) >= 0 || pplNorm(bkText(p.text)).indexOf(nq) >= 0) : all;
   const cur = sel && (data[FIELD] || {})[sel] ? {id: sel, ...data[FIELD][sel]} : null;
   const letters = [];
   list.forEach(p => {
@@ -6488,8 +6579,8 @@ function PeopleTab({data, upd, mode, go, goMeeting}) {
   };
   const addNote = () => {
     if (!cur || !note.trim()) return;
-    const line = '- ' + (isG ? todayStr().slice(0, 4) : todayStr().replace(/-/g, '.')) + ' ' + note.trim();
-    upd(d => { const p = d[FIELD][cur.id]; p.text = (p.text ? p.text + '\n' : '') + line; });
+    const line = (isG ? todayStr().slice(0, 4) : todayStr().replace(/-/g, '.')) + ' ' + note.trim();
+    upd(d => { const p = d[FIELD][cur.id]; p.text = pplHtml(p.text) + '<ul><li>' + rtEsc(line) + '</li></ul>'; });
     setNote('');
   };
   const impPreview = imp != null ? pplParse(imp) : [];
@@ -6552,9 +6643,8 @@ function PeopleTab({data, upd, mode, go, goMeeting}) {
             {edit ? (
               <div>
                 <input value={edit.name} onChange={e => setEdit({...edit, name: e.target.value})} placeholder={isG ? 'Fecha y ocasión (ej. 10.24 Cumple Xavi)' : 'Nombre (y empresa entre paréntesis)'} style={{...S.inp, marginBottom:8, fontWeight:600}}/>
-                <textarea value={edit.text} onChange={e => setEdit({...edit, text: e.target.value})} style={{...S.ta, minHeight:280}}
-                  placeholder="- Una viñeta por línea&#10;  - Subnivel: 2 espacios delante"/>
-                <div style={{fontSize:11, color:'var(--muted)', margin:'4px 0 8px'}}>Una línea por viñeta. Para un subnivel, 2 espacios delante antes del guion.</div>
+                <RichEditor key={edit.id || 'new'} initial={edit.text} onChange={html => setEdit(e => e ? {...e, text: html} : e)}/>
+                <div style={{height:10}}/>
                 <div style={{display:'flex', gap:8}}>
                   <Btn onClick={savePerson}>Guardar</Btn>
                   <Btn v="sec" onClick={() => setEdit(null)}>Cancelar</Btn>
@@ -6565,16 +6655,11 @@ function PeopleTab({data, upd, mode, go, goMeeting}) {
                 <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:8, marginBottom:10}}>
                   <h3 style={{margin:0, fontSize:18, fontWeight:600, color:'var(--text)'}}>{cur.name}</h3>
                   <div style={{display:'flex', gap:6, flexShrink:0}}>
-                    <Btn v="sec" onClick={() => setEdit({id:cur.id, name:cur.name, text: isG ? giftLines(pplLines(cur.text)).map(x => '  '.repeat(x.lvl) + (x.bullet ? '- ' : '') + x.t).join('\n') : cur.text})} style={{fontSize:12, padding:'6px 12px'}}>Editar</Btn>
+                    <Btn v="sec" onClick={() => setEdit({id:cur.id, name:cur.name, text: pplHtml(cur.text)})} style={{fontSize:12, padding:'6px 12px'}}>Editar</Btn>
                     <Btn v="sec" onClick={() => delPerson(cur.id)} style={{fontSize:12, padding:'6px 12px'}}>Borrar</Btn>
                   </div>
                 </div>
-                {(isG ? giftLines(pplLines(cur.text)) : pplLines(cur.text)).map((x, i) => (
-                  <div key={i} style={{display:'flex', gap:8, paddingLeft: x.lvl * 20, fontSize:14, lineHeight:1.5, color:'var(--text)', marginBottom:2}}>
-                    {x.bullet ? <span style={{color:'var(--muted-soft)'}}>{x.lvl % 2 ? '–' : '•'}</span> : null}
-                    <span style={{wordBreak:'break-word'}}>{x.t}</span>
-                  </div>
-                ))}
+                <div className="rich" style={{fontSize:14, lineHeight:1.5, color:'var(--text)', wordBreak:'break-word'}} dangerouslySetInnerHTML={{__html: pplHtml(cur.text)}}/>
                 {!isG && (() => {
                   const ms = Object.keys(data.meetings || {}).map(id => ({id, ...data.meetings[id]})).filter(m => (m.pids || []).indexOf(cur.id) >= 0).sort((x, y) => (y.date || '').localeCompare(x.date || ''));
                   if (!ms.length) return null;
