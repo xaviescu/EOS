@@ -2701,7 +2701,7 @@ function SearchPalette({data, onClose, onNavigate}) {
     });
     Object.entries(data.weeklyCalendar || {}).forEach(([wk, arr]) => {
       (arr || []).forEach(ev => {
-        out.push({type:'Event', text: ev.title || '(untitled)', ctx: wk + ' · ' + DAYS[ev.day] + ' ' + ev.h + ':' + String(ev.m || 0).padStart(2,'0'), tab:'diario'});
+        out.push({type:'Event', text: ev.title || '(untitled)', ctx: (() => { try { const [yy, ww] = wk.split('-').map(Number); const wn = ww + (yy - YEAR) * 52; return dayDate(wn, ev.day).toLocaleDateString('es-ES', {weekday:'short', day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}) + ' · ' + ev.h + ':' + String(ev.m || 0).padStart(2,'0'); } catch (e) { return wk + ' · ' + DAYS[ev.day]; } })(), tab:'diario'});
       });
     });
     (data.stdWeeklyEvents || []).forEach(ev => {
