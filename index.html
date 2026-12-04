@@ -7301,6 +7301,10 @@ function DrinksTab({data, upd}) {
           "photo": "https://assets.wine.com/winecom/image/upload/w_600,h_400,c_fit,f_auto,q_auto:good/145283fbs.jpg", "url": "https://www.wine.com/product/tempos-vega-sicilia-valbuena-5-2010/145283",
           "notes": "Crianza de 5 años entre madera y botella. Parker 96, Suckling 96."}; });
     }
+    const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
+      : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
+    const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
+    if (nph.length) upd(d => { nph.forEach(id => { const r = d.drinks && d.drinks[id]; if (r && !r.photo && PHF(r)) r.photo = PHF(r); }); });
     const dec = Object.keys(data.drinks || {}).filter(id => data.drinks[id].price % 1 !== 0);
     if (dec.length) upd(d => { dec.forEach(id => { if (d.drinks && d.drinks[id]) { d.drinks[id].price = Math.round(d.drinks[id].price); d.drinks[id].priceTxt = undefined; } }); });
     const bad = Object.keys(data.drinks || {}).filter(id => data.drinks[id].name === 'Petit Saó' && data.drinks[id].origin === 'Lleida (Cataluña)');
