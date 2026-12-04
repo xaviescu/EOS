@@ -7747,6 +7747,13 @@ function DrinksTab({data, upd, go}) {
         });
       });
     }
+    if (!(data.seedDone || {}).drinks202612d && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612d) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612d = 1;
+        Object.keys(d.drinks || {}).forEach(id => { if (String(d.drinks[id].photo || '').indexOf('saratogawine.com') >= 0) d.drinks[id].photo = ''; });
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
