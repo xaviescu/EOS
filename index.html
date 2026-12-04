@@ -7382,13 +7382,13 @@ function RestTab({data, upd, go}) {
     .sort((a, b) => {
       const k = sort.k;
       let x = a[k], y = b[k];
-      if (k === 'score' || k === 'price') { x = x || 0; y = y || 0; }
+      if (k === 'score' || k === 'price' || k === 'parker') { x = x || 0; y = y || 0; }
       if (typeof x === 'string' || typeof y === 'string') return pplNorm(x || '').localeCompare(pplNorm(y || ''), 'es') * sort.dir;
       return ((x > y) - (x < y)) * sort.dir || pplNorm(a.name).localeCompare(pplNorm(b.name), 'es');
     });
   const rated = list.filter(r => r.score > 0);
   const avg = rated.length ? (rated.reduce((s, r) => s + r.score, 0) / rated.length).toFixed(1).replace('.', ',') : '–';
-  const setS = k => setSort(s => s.k === k ? {k, dir:-s.dir} : {k, dir:(k === 'score' || k === 'price') ? -1 : 1});
+  const setS = k => setSort(s => s.k === k ? {k, dir:-s.dir} : {k, dir:(k === 'score' || k === 'price' || k === 'parker') ? -1 : 1});
   const arrow = k => sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
   let preview = [];
   if (imp != null && imp.trim()) { try { const j = JSON.parse(imp); preview = Array.isArray(j) ? j.filter(x => x && x.name) : []; } catch (e) { preview = []; } }
@@ -7926,13 +7926,13 @@ function DrinksTab({data, upd, go}) {
     .sort((a, b) => {
       const k = sort.k;
       let x = a[k], y = b[k];
-      if (k === 'score' || k === 'price') { x = x || 0; y = y || 0; }
+      if (k === 'score' || k === 'price' || k === 'parker') { x = x || 0; y = y || 0; }
       if (typeof x === 'string' || typeof y === 'string') return pplNorm(x || '').localeCompare(pplNorm(y || ''), 'es') * sort.dir;
       return ((x > y) - (x < y)) * sort.dir || pplNorm(a.name).localeCompare(pplNorm(b.name), 'es');
     });
   const rated = list.filter(r => r.score > 0);
   const avg = rated.length ? (rated.reduce((s, r) => s + r.score, 0) / rated.length).toFixed(1).replace('.', ',') : '–';
-  const setS = k => setSort(s => s.k === k ? {k, dir:-s.dir} : {k, dir:(k === 'score' || k === 'price') ? -1 : 1});
+  const setS = k => setSort(s => s.k === k ? {k, dir:-s.dir} : {k, dir:(k === 'score' || k === 'price' || k === 'parker') ? -1 : 1});
   const arrow = k => sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
   useEffect(() => { if (go && go.id && data.drinks && data.drinks[go.id]) setEdit({id:null, name:'', cat:'Vino', style:'', maker:'', origin:'', year:'', abv:0, grapes:'', price:0, score:0, status:'T', where:'', pairing:'', rebuy:'', photo:'', url:'', notes:'', ...data.drinks[go.id], id: go.id}); }, [go]);
   const blank = {id:null, name:'', cat: cat || 'Vino', style:'', maker:'', origin:'', year:'', abv:0, grapes:'', price:0, score:0, status: st || 'T', where:'', pairing:'', rebuy:'', photo:'', url:'', notes:''};
