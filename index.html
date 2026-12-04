@@ -2785,6 +2785,7 @@ function App({bundle, onLogout}) {
   const isMobile = useIsMobile();
   const [d, setD] = useState(initial);
   const [tab, setTab] = useState('diario');
+  const [pplGo, setPplGo] = useState(null);
   const [selDay, setSelDay] = useState(todayStr());
   const [year, setYear] = useState(todayYear());
   const [navOpen, setNavOpen] = useState(false);
@@ -3270,12 +3271,12 @@ function App({bundle, onLogout}) {
           {tab === 'month' && <MonthTab data={d} upd={upd} goToDay={goToDay}/>}
           {tab === 'hockey' && <HockeyTab data={d} upd={upd} client={client}/>}
           {tab === 'futbol' && <FootballTab client={client}/>}
-          {tab === 'people' && <PeopleTab data={d} upd={upd}/>}
+          {tab === 'people' && <PeopleTab data={d} upd={upd} go={pplGo}/>}
           {tab === 'gifts' && <PeopleTab data={d} upd={upd} mode="gifts"/>}
           {tab === 'books' && <BooksTab data={d} upd={upd}/>}
           {tab === 'rests' && <RestTab data={d} upd={upd}/>}
           {tab === 'drinks' && <DrinksTab data={d} upd={upd}/>}
-          {tab === 'meetings' && <MeetingsTab data={d} upd={upd}/>}
+          {tab === 'meetings' && <MeetingsTab data={d} upd={upd} goPerson={id => { setPplGo({id, t: Date.now()}); setTab('people'); }}/>}
           {tab === 'rocks_all' && <RocksTab data={d} upd={upd}/>}
           {tab === 'projects' && <ProjectsTab data={d} upd={upd}/>}
           {tab === 'scorecard' && <ScorecardTab data={d} upd={upd}/>}
@@ -6232,12 +6233,13 @@ function giftLines(lines) {
   const yr = g => { const m = String(g[0].t).match(/^(\d{4})/); return m ? +m[1] : 0; };
   return groups.map((g, i) => ({g, i, y: yr(g)})).sort((a, b) => (b.y - a.y) || (a.i - b.i)).reduce((o, x) => o.concat(x.g), []);
 }
-function PeopleTab({data, upd, mode}) {
+function PeopleTab({data, upd, mode, go}) {
   const isG = mode === 'gifts';
   const FIELD = isG ? 'gifts' : 'people';
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
-  const [sel, setSel] = useState(null);
+  const [sel, setSel] = useState(go ? go.id : null);
+  useEffect(() => { if (go && go.id) setSel(go.id); }, [go]);
   const [edit, setEdit] = useState(null);       // {id, name, text}
   const [imp, setImp] = useState(null);         // texto a importar (null = cerrado)
   const [note, setNote] = useState('');
@@ -6353,6 +6355,21 @@ function PeopleTab({data, upd, mode}) {
                     <span style={{wordBreak:'break-word'}}>{x.t}</span>
                   </div>
                 ))}
+                {!isG && (() => {
+                  const ms = Object.keys(data.meetings || {}).map(id => ({id, ...data.meetings[id]})).filter(m => (m.pids || []).indexOf(cur.id) >= 0).sort((x, y) => (y.date || '').localeCompare(x.date || ''));
+                  if (!ms.length) return null;
+                  return (
+                    <div style={{marginTop:16, borderTop:'1px solid var(--border)', paddingTop:10}}>
+                      <div style={{fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, marginBottom:6}}>Reuniones ({ms.length})</div>
+                      {ms.map(m => (
+                        <div key={m.id} style={{marginBottom:8, fontSize:13, color:'var(--text)'}}>
+                          <div style={{fontWeight:600}}>{(m.date ? m.date.split('-').reverse().join('/') : '') + (m.org ? ' · ' + m.org : '') + (m.title ? ' · ' + m.title : '')}</div>
+                          {m.summary && <div style={{color:'var(--muted)', marginTop:2}}>{m.summary.replace(/\s+/g, ' ').trim().slice(0, 200)}{m.summary.length > 200 ? '…' : ''}</div>}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
                 <div style={{display:'flex', gap:8, marginTop:14}}>
                   <input value={note} onChange={e => setNote(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addNote(); }}
                     placeholder="+ nota con fecha de hoy (Intro para añadir)" style={{...S.inp, flex:1}}/>
@@ -7411,15 +7428,32 @@ function DrinksTab({data, upd}) {
   );
 }
 
-function MeetingModal({item, orgs, upd, onClose}) {
+const mtExtras = r => String(r.people || '').split(/[,;]/).map(x => x.trim()).filter(Boolean);
+const mtLinked = (r, data) => (r.pids || []).filter(id => data.people && data.people[id]).map(id => ({id, name: data.people[id].name}));
+
+function MeetingModal({item, orgs, data, upd, onClose}) {
   const isMobile = useIsMobile();
   const [f, setF] = useState(item);
+  const [pq, setPq] = useState('');
   const set = (k, v) => setF(o => ({...o, [k]: v}));
+  const pids = (f.pids || []).filter(id => data.people && data.people[id]);
+  const extras = mtExtras(f);
+  const people = Object.keys(data.people || {}).map(id => ({id, name: data.people[id].name}));
+  const np = pplNorm(pq.trim());
+  const sugg = np ? people.filter(p => pids.indexOf(p.id) < 0 && pplNorm(p.name).indexOf(np) >= 0).slice(0, 6) : [];
+  const exact = np && people.some(p => pplNorm(p.name) === np);
+  const addP = id => { set('pids', pids.concat(id)); setPq(''); };
+  const createP = () => {
+    const name = pq.trim(); if (!name) return;
+    const id = uid() + uid();
+    upd(d => { d.people = d.people || {}; d.people[id] = {name, text: f.org ? '- ' + f.org : ''}; });
+    set('pids', pids.concat(id)); setPq('');
+  };
   const save = () => {
     if (!f.title.trim() && !f.org.trim()) { alert('Pon al menos asunto u organización.'); return; }
     const id = f.id || (uid() + uid());
     const rec = {...f}; delete rec.id;
-    rec.title = rec.title.trim(); rec.org = rec.org.trim();
+    rec.title = rec.title.trim(); rec.org = rec.org.trim(); rec.pids = pids; rec.people = extras.join(', ');
     upd(d => { d.meetings = d.meetings || {}; d.meetings[id] = rec; });
     onClose();
   };
@@ -7429,7 +7463,8 @@ function MeetingModal({item, orgs, upd, onClose}) {
     onClose();
   };
   const L = (label, el) => <div style={{marginBottom:8, minWidth:0}}><label style={S.lbl}>{label}</label>{el}</div>;
-  const grid = {display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr 1fr', gap:'0 10px'};
+  const grid = {display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:'0 10px'};
+  const chip = (key, label, bg, onX) => <span key={key} style={{display:'inline-flex', alignItems:'center', gap:4, background:bg, color:'var(--text)', borderRadius:12, padding:'2px 8px', fontSize:12, marginRight:6, marginBottom:4}}>{label}<span onClick={onX} style={{cursor:'pointer', color:'var(--muted)', fontSize:14, lineHeight:1}}>×</span></span>;
   return (
     <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 0 : 16}}>
       <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:720, height: isMobile ? '100%' : 'auto', maxHeight: isMobile ? '100%' : '92vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
@@ -7438,8 +7473,22 @@ function MeetingModal({item, orgs, upd, onClose}) {
           <div style={grid}>
             {L('Fecha', <input type="date" value={f.date} onChange={e => set('date', e.target.value)} style={S.inp}/>)}
             {L('Organización', <><input list="mt-orgs" value={f.org} onChange={e => set('org', e.target.value)} style={S.inp}/><datalist id="mt-orgs">{orgs.map(o => <option key={o} value={o}/>)}</datalist></>)}
-            {L('Personas', <input value={f.people} onChange={e => set('people', e.target.value)} placeholder="Nombres separados por coma" style={S.inp}/>)}
           </div>
+          {L('Personas (de People)', (
+            <div style={{position:'relative'}}>
+              <div style={{marginBottom:4}}>
+                {pids.map(id => chip(id, data.people[id].name, 'var(--brand-soft)', () => set('pids', pids.filter(x => x !== id))))}
+                {extras.map((x, i) => chip('x' + i, x + ' (sin enlazar)', 'var(--surface-alt)', () => set('people', extras.filter((_, j) => j !== i).join(', '))))}
+              </div>
+              <input value={pq} onChange={e => setPq(e.target.value)} placeholder="Escribe un nombre…" style={S.inp}/>
+              {(sugg.length > 0 || (np && !exact)) && (
+                <div style={{border:'1px solid var(--border)', borderRadius:8, background:'var(--surface)', marginTop:4, overflow:'hidden'}}>
+                  {sugg.map(p => <div key={p.id} onClick={() => addP(p.id)} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', borderBottom:'1px solid var(--surface-alt)'}}>{p.name}</div>)}
+                  {np && !exact && <div onClick={createP} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', color:'var(--brand)'}}>+ Crear "{pq.trim()}" en People</div>}
+                </div>
+              )}
+            </div>
+          ))}
           {L('Asunto', <input value={f.title} onChange={e => set('title', e.target.value)} style={S.inp}/>)}
           {L('Resumen de la reunión', <textarea value={f.summary} onChange={e => set('summary', e.target.value)} style={{...S.ta, minHeight:160}}/>)}
           {L('Próximos pasos', <textarea value={f.next} onChange={e => set('next', e.target.value)} style={{...S.ta, minHeight:70}}/>)}
@@ -7453,21 +7502,37 @@ function MeetingModal({item, orgs, upd, onClose}) {
   );
 }
 
-function MeetingsTab({data, upd}) {
+function MeetingsTab({data, upd, goPerson}) {
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
   const [org, setOrg] = useState('');
   const [edit, setEdit] = useState(null);
   const all = Object.keys(data.meetings || {}).map(id => ({id, ...data.meetings[id]}));
+  useEffect(() => {
+    const old = Object.keys(data.meetings || {}).filter(id => !data.meetings[id].pids && data.meetings[id].people);
+    if (!old.length) return;
+    const byName = {};
+    Object.keys(data.people || {}).forEach(id => { byName[pplNorm(data.people[id].name).trim()] = id; });
+    upd(d => { old.forEach(id => {
+      const r = d.meetings && d.meetings[id]; if (!r || r.pids) return;
+      const pids = [], rest = [];
+      mtExtras(r).forEach(n => { const pid = byName[pplNorm(n).trim()]; if (pid && pids.indexOf(pid) < 0) pids.push(pid); else if (!pid) rest.push(n); });
+      r.pids = pids; r.people = rest.join(', ');
+    }); });
+  }, [Object.keys(data.meetings || {}).filter(id => !data.meetings[id].pids).length]);
   const orgs = [...new Set(all.map(r => r.org).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const nq = pplNorm(q.trim());
-  const list = all.filter(r => (!org || r.org === org) && (!nq || pplNorm([r.title, r.org, r.people, r.summary, r.next].join(' ')).indexOf(nq) >= 0))
+  const list = all.filter(r => (!org || r.org === org) && (!nq || pplNorm([r.title, r.org, r.people, mtLinked(r, data).map(p => p.name).join(' '), r.summary, r.next].join(' ')).indexOf(nq) >= 0))
     .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  const blank = {id:null, date: todayStr(), org: org || '', people:'', title:'', summary:'', next:''};
+  const blank = {id:null, date: todayStr(), org: org || '', people:'', pids:[], title:'', summary:'', next:''};
   const fd = s => s ? s.split('-').reverse().join('/') : '';
   const sm = s => { const t = (s || '').replace(/\s+/g, ' ').trim(); return t.length > 140 ? t.slice(0, 140) + '…' : t; };
   const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)'};
   const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'top'};
+  const ppl = r => <>
+    {mtLinked(r, data).map(p => <span key={p.id} onClick={e => { e.stopPropagation(); goPerson(p.id); }} style={{display:'inline-block', background:'var(--brand-soft)', color:'var(--brand)', borderRadius:12, padding:'1px 8px', fontSize:12, marginRight:4, marginBottom:2, cursor:'pointer'}}>{p.name}</span>)}
+    {mtExtras(r).map((x, i) => <span key={'x' + i} style={{display:'inline-block', fontSize:12, marginRight:6}}>{x}</span>)}
+  </>;
   return (
     <div>
       <PageTitle icon="meetings" right={<>
@@ -7488,7 +7553,7 @@ function MeetingsTab({data, upd}) {
                 <tr key={r.id} onClick={() => setEdit({...blank, ...r})} style={{cursor:'pointer'}}>
                   <td style={{...td, whiteSpace:'nowrap'}}>{fd(r.date)}</td>
                   <td style={{...td, fontWeight:600}}>{r.org}</td>
-                  <td style={td}>{r.people}</td>
+                  <td style={td}>{ppl(r)}</td>
                   <td style={td}>{r.title}</td>
                   <td style={{...td, color:'var(--muted)'}}>{sm(r.summary)}</td>
                 </tr>
@@ -7503,11 +7568,12 @@ function MeetingsTab({data, upd}) {
             <div style={{fontWeight:600, fontSize:14, color:'var(--text)'}}>{r.org || r.title}</div>
             <div style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{fd(r.date)}</div>
           </div>
-          <div style={{fontSize:12, color:'var(--muted)', marginTop:3}}>{[r.title, r.people].filter(Boolean).join(' · ')}</div>
+          {r.title && r.org && <div style={{fontSize:12, color:'var(--muted)', marginTop:3}}>{r.title}</div>}
+          <div style={{marginTop:4}}>{ppl(r)}</div>
           {r.summary && <div style={{fontSize:12, color:'var(--text)', marginTop:4}}>{sm(r.summary)}</div>}
         </div>
       ))}
-      {edit && <MeetingModal key={edit.id || 'new'} item={edit} orgs={orgs} upd={upd} onClose={() => setEdit(null)}/>}
+      {edit && <MeetingModal key={edit.id || 'new'} item={edit} orgs={orgs} data={data} upd={upd} onClose={() => setEdit(null)}/>}
     </div>
   );
 }
