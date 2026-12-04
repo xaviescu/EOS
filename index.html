@@ -7726,6 +7726,27 @@ function DrinksTab({data, upd, go}) {
         ].forEach(r => { if (!Object.keys(d.drinks).some(id => d.drinks[id].name === r.name && String(d.drinks[id].year || '') === r.year)) d.drinks[uid() + uid()] = r; });
       });
     }
+    if (!(data.seedDone || {}).drinks202612c && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612c) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612c = 1; d.drinks = d.drinks || {};
+        const W = id => 'https://assets.wine.com/winecom/image/upload/w_600,h_400,c_fit,f_auto,q_auto:good/' + id + '.jpg';
+        [
+          {n: 'Flor de Pingus', y: '2021', p: 140, ph: W('llp8j8yctehbvhq1uqw5')},
+          {n: 'Trasnocho', y: '2013', p: 85, ph: 'https://www.saratogawine.com/wp-content/uploads/2024/01/01e232c-0-0.jpg'},
+          {n: 'Cune Crianza Magnum', y: '2011', p: 22, ph: W('txd6vrj1xkfwhimvkdxp')},
+          {n: 'Imperial Magnum', y: '', p: 70, ph: W('o2tnbypgte4og58nswyd')}
+        ].forEach(s => {
+          Object.keys(d.drinks).forEach(id => {
+            const x = d.drinks[id];
+            if (pplNorm(x.name || '').indexOf(pplNorm(s.n)) === 0 && String(x.year || '') === s.y) {
+              if (!x.price) x.price = s.p;
+              if (!x.photo) x.photo = s.ph;
+            }
+          });
+        });
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
