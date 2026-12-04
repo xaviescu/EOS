@@ -6387,15 +6387,30 @@ function rtClean(html) {
     if (isB) return out.trim() ? '<b>' + out + '</b>' : out;
     if (isI) return out.trim() ? '<i>' + out + '</i>' : out;
     if (isU) return out.trim() ? '<u>' + out + '</u>' : out;
-    if (tag === 'ul' || tag === 'ol') return '<' + tag + '>' + out + '</' + tag + '>';
-    if (tag === 'li') return '<li>' + out.replace(/<\/?p>/g, '') + '</li>';
+    if (tag === 'ul' || tag === 'ol') {
+      let at = '';
+      if (tag === 'ol') {   // conserva en qué número empieza/continúa la lista y su tipo (1, a, A, i, I)
+        const s0 = n.getAttribute('start');
+        if (s0 && /^\d+$/.test(s0)) at += ' start="' + s0 + '"';
+        let ty = n.getAttribute('type');
+        const mt = /list-style-type:\s*([a-z-]+)/.exec(st);
+        const tm = {'lower-alpha': 'a', 'lower-latin': 'a', 'upper-alpha': 'A', 'upper-latin': 'A', 'lower-roman': 'i', 'upper-roman': 'I', 'decimal': '1'};
+        if (!ty && mt) ty = tm[mt[1]];
+        if (ty && /^[1aAiI]$/.test(ty)) at += ' type="' + ty + '"';
+      }
+      return '<' + tag + at + '>' + out + '</' + tag + '>';
+    }
+    if (tag === 'li') {
+      const v0 = n.getAttribute('value');
+      return '<li' + (v0 && /^\d+$/.test(v0) ? ' value="' + v0 + '"' : '') + '>' + out.replace(/<\/?p>/g, '') + '</li>';
+    }
     if (tag === 'br') return '<br>';
     if (/^h[1-6]$/.test(tag)) return out.trim() ? '<h3>' + out.replace(/<\/?p>/g, '') + '</h3>' : '';
     if (tag === 'p' || tag === 'div' || tag === 'tr') return (bkText(out) || /<br>/.test(out)) ? '<p>' + out + '</p>' : '';
     if (tag === 'td' || tag === 'th') return out + ' ';
     return out;
   };
-  return walk(doc.body).replace(/<p>\s*<\/p>/g, '');
+  return walk(doc.body).replace(/<p>\s*<\/p>/g, '').replace(/<\/ol>\s*<ol>/g, '');   // listas numeradas contiguas = una sola (continúa la numeración)
 }
 const bkTok = x => pplNorm(x).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2);
 const bkSleep = ms => new Promise(r => setTimeout(r, ms));
