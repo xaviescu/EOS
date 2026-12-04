@@ -7294,6 +7294,13 @@ function DrinksTab({data, upd}) {
     const PR = {"Macán": 90, "Marqués de Riscal Reserva Edición Especial Risk All": 19.9, "XR de Marqués de Riscal": 28, "Finca Torrea": 34, "Arienzo": 9, "Matsu El Pícaro": 9, "Matsu El Recio": 17, "Matsu El Viejo": 33, "Matsu La Jefa": 20, "Matsu La Moza": 10, "El Águila Sin Filtrar": 0.9, "Johnnie Walker Red Label": 15, "Johnnie Walker Red Soul": 16, "Johnnie Walker Black Label": 28, "Johnnie Walker Double Black": 35, "Johnnie Walker Green Label": 60, "Johnnie Walker Gold Label Reserve": 45, "Johnnie Walker Blue Label": 190};
     const nop = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].price && PR[data.drinks[id].name]);
     if (nop.length) upd(d => { nop.forEach(id => { const r = d.drinks && d.drinks[id]; if (r && !r.price && PR[r.name]) { r.price = PR[r.name]; r.priceTxt = undefined; } }); });
+    if (!Object.keys(data.drinks || {}).some(id => data.drinks[id].name === 'Vega Sicilia Valbuena 5º' && data.drinks[id].year === '2010')) {
+      upd(d => { d.drinks = d.drinks || {}; if (Object.keys(d.drinks).some(id => d.drinks[id].name === 'Vega Sicilia Valbuena 5º' && d.drinks[id].year === '2010')) return;
+        d.drinks[uid() + uid()] = {"name": "Vega Sicilia Valbuena 5º", "cat": "Vino", "style": "Tinto Reserva", "maker": "Vega Sicilia", "origin": "Ribera del Duero", "year": "2010", "abv": 14.5,
+          "grapes": "Tinto fino, Merlot, Cabernet Sauvignon", "price": 220, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas, caza, cordero asado, quesos curados", "rebuy": "",
+          "photo": "https://assets.wine.com/winecom/image/upload/w_600,h_400,c_fit,f_auto,q_auto:good/145283fbs.jpg", "url": "https://www.wine.com/product/tempos-vega-sicilia-valbuena-5-2010/145283",
+          "notes": "Crianza de 5 años entre madera y botella. Parker 96, Suckling 96."}; });
+    }
     const dec = Object.keys(data.drinks || {}).filter(id => data.drinks[id].price % 1 !== 0);
     if (dec.length) upd(d => { dec.forEach(id => { if (d.drinks && d.drinks[id]) { d.drinks[id].price = Math.round(d.drinks[id].price); d.drinks[id].priceTxt = undefined; } }); });
     const bad = Object.keys(data.drinks || {}).filter(id => data.drinks[id].name === 'Petit Saó' && data.drinks[id].origin === 'Lleida (Cataluña)');
