@@ -6367,11 +6367,11 @@ function PeopleTab({data, upd, mode, go, goMeeting}) {
                         <div key={m.id} style={{marginBottom:10, fontSize:13, color:'var(--text)'}}>
                           <div onClick={() => setOpenM(openM === m.id ? null : m.id)} style={{cursor:'pointer'}}>
                             <div style={{fontWeight:600}}>{openM === m.id ? '▾ ' : '▸ '}{(m.date ? m.date.split('-').reverse().join('/') : '') + (m.org ? ' · ' + m.org : '') + (m.title ? ' · ' + m.title : '')}</div>
-                            {openM !== m.id && m.summary && <div style={{color:'var(--muted)', marginTop:2}}>{m.summary.replace(/\s+/g, ' ').trim().slice(0, 200)}{m.summary.length > 200 ? '…' : ''}</div>}
+                            {openM !== m.id && bkText(m.summary) && <div style={{color:'var(--muted)', marginTop:2}}>{bkText(m.summary).slice(0, 200)}{bkText(m.summary).length > 200 ? '…' : ''}</div>}
                           </div>
                           {openM === m.id && (
                             <div style={{marginTop:4, paddingLeft:14}}>
-                              {m.summary && <div style={{whiteSpace:'pre-wrap', lineHeight:1.5, wordBreak:'break-word'}}>{m.summary}</div>}
+                              {m.summary && <div className="rich" style={{lineHeight:1.5, wordBreak:'break-word'}} dangerouslySetInnerHTML={{__html: /<[a-z]/i.test(m.summary) ? m.summary : rtFromPlain(m.summary)}}/>}
                               {m.next && <div style={{marginTop:8}}><span style={{fontWeight:600}}>Próximos pasos: </span><span style={{whiteSpace:'pre-wrap'}}>{m.next}</span></div>}
                               <Btn v="sec" onClick={() => goMeeting && goMeeting(m.id)} style={{fontSize:12, padding:'5px 12px', marginTop:8}}>Editar en Meetings</Btn>
                             </div>
@@ -7445,7 +7445,52 @@ const mtLinked = (r, data) => (r.pids || []).filter(id => data.people && data.pe
 function MeetingModal({item, orgs, data, upd, onClose}) {
   const isMobile = useIsMobile();
   const [f, setF] = useState(item);
+  const [open, setOpen] = useState(!item.id);
   const [pq, setPq] = useState('');
+  const edRef = useRef(null), timer = useRef(null), idRef = useRef(item.id), sumRef = useRef(item.summary || '');
+  const commit = () => {
+    const id = idRef.current;
+    if (id) upd(d => { if (d.meetings && d.meetings[id]) d.meetings[id].summary = sumRef.current; });
+  };
+  useEffect(() => {
+    const v = sumRef.current;
+    if (edRef.current) edRef.current.innerHTML = /<[a-z]/i.test(v) ? v : rtFromPlain(v);
+    return () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; commit(); } };
+  }, []);
+  const onInput = () => {
+    sumRef.current = rtClean(edRef.current.innerHTML);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => { timer.current = null; commit(); }, 700);
+  };
+  const cmd = (c, v) => { if (edRef.current) edRef.current.focus(); document.execCommand(c, false, v || null); onInput(); };
+  const onPaste = e => {
+    e.preventDefault();
+    const h = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain');
+    document.execCommand('insertHTML', false, h ? rtClean(h) : rtFromPlain(t));
+    onInput();
+  };
+  const curOl = () => {
+    const sel = window.getSelection();
+    if (!sel || !sel.anchorNode || !edRef.current) return null;
+    const el = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+    const ol = el && el.closest ? el.closest('ol') : null;
+    return ol && edRef.current.contains(ol) ? ol : null;
+  };
+  const depthOf = el => { let d = 0, p = el.parentElement; while (p && p !== edRef.current) { if (/^(ol|ul)$/i.test(p.tagName)) d++; p = p.parentElement; } return d; };
+  const numFix = mode => {
+    const ol = curOl();
+    if (!ol) { alert('Coloca el cursor dentro de una lista numerada.'); return; }
+    if (mode === 'restart') ol.removeAttribute('start');
+    else {
+      const all = Array.from(edRef.current.querySelectorAll('ol')), i = all.indexOf(ol), dp = depthOf(ol);
+      let prev = null;
+      for (let k = i - 1; k >= 0; k--) { if (!all[k].contains(ol) && depthOf(all[k]) === dp) { prev = all[k]; break; } }
+      if (!prev) { alert('No hay una lista numerada anterior de la que continuar.'); return; }
+      const last = (parseInt(prev.getAttribute('start')) || 1) + prev.children.length - 1;
+      ol.setAttribute('start', String(last + 1));
+    }
+    onInput();
+  };
   const set = (k, v) => setF(o => ({...o, [k]: v}));
   const pids = (f.pids || []).filter(id => data.people && data.people[id]);
   const extras = mtExtras(f);
@@ -7460,53 +7505,88 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
     upd(d => { d.people = d.people || {}; d.people[id] = {name, text: f.org ? '- ' + f.org : ''}; });
     set('pids', pids.concat(id)); setPq('');
   };
-  const save = () => {
+  const saveData = () => {
     if (!f.title.trim() && !f.org.trim()) { alert('Pon al menos asunto u organización.'); return; }
-    const id = f.id || (uid() + uid());
+    const id = idRef.current || (uid() + uid());
     const rec = {...f}; delete rec.id;
-    rec.title = rec.title.trim(); rec.org = rec.org.trim(); rec.pids = pids; rec.people = extras.join(', ');
+    rec.title = rec.title.trim(); rec.org = rec.org.trim(); rec.pids = pids; rec.people = extras.join(', '); rec.summary = sumRef.current;
     upd(d => { d.meetings = d.meetings || {}; d.meetings[id] = rec; });
-    onClose();
+    idRef.current = id; setF({...rec, id}); setOpen(false);
   };
   const del = () => {
-    if (!f.id || !confirm('¿Borrar esta reunión?')) return;
-    upd(d => { if (d.meetings) delete d.meetings[f.id]; });
+    if (!idRef.current || !confirm('¿Borrar esta reunión?')) return;
+    const id = idRef.current;
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    upd(d => { if (d.meetings) delete d.meetings[id]; });
     onClose();
   };
-  const L = (label, el) => <div style={{marginBottom:8, minWidth:0}}><label style={S.lbl}>{label}</label>{el}</div>;
-  const grid = {display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:'0 10px'};
+  const L = (label, el) => <div style={{marginBottom:6, minWidth:0}}><label style={S.lbl}>{label}</label>{el}</div>;
+  const tb = {border:'1px solid var(--border)', background:'var(--surface)', borderRadius:4, padding:'4px 7px', fontSize:12.5, cursor:'pointer', color:'var(--text)', minWidth:26, whiteSpace:'nowrap', flexShrink:0};
   const chip = (key, label, bg, onX) => <span key={key} style={{display:'inline-flex', alignItems:'center', gap:4, background:bg, color:'var(--text)', borderRadius:12, padding:'2px 8px', fontSize:12, marginRight:6, marginBottom:4}}>{label}<span onClick={onX} style={{cursor:'pointer', color:'var(--muted)', fontSize:14, lineHeight:1}}>×</span></span>;
+  const meta = [f.date ? f.date.split('-').reverse().join('/') : '', f.org, pids.map(id => data.people[id].name).concat(extras).join(', ')].filter(Boolean).join(' · ');
   return (
-    <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 0 : 16}}>
-      <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:720, height: isMobile ? '100%' : 'auto', maxHeight: isMobile ? '100%' : '92vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
-        <div style={{padding:'14px 18px', borderBottom:'1px solid var(--border)', fontSize:17, fontWeight:600, color:'var(--text)'}}>{f.id ? (f.title || f.org || 'Reunión') : 'Nueva reunión'}</div>
-        <div style={{padding:'14px 18px', overflowY:'auto', flex:1}}>
-          <div style={grid}>
-            {L('Fecha', <input type="date" value={f.date} onChange={e => set('date', e.target.value)} style={S.inp}/>)}
-            {L('Organización', <><input list="mt-orgs" value={f.org} onChange={e => set('org', e.target.value)} style={S.inp}/><datalist id="mt-orgs">{orgs.map(o => <option key={o} value={o}/>)}</datalist></>)}
+    <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 'env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0' : 16}}>
+      <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:1000, height: isMobile ? '100%' : '92vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
+        <div style={{display:'flex', gap:12, alignItems:'center', padding:'14px 18px', borderBottom:'1px solid var(--border)'}}>
+          <div style={{flex:1, minWidth:0}}>
+            <div style={{fontSize:17, fontWeight:600, color:'var(--text)'}}>{f.title || f.org || 'Nueva reunión'}</div>
+            <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{meta}</div>
           </div>
-          {L('Personas (de People)', (
-            <div style={{position:'relative'}}>
-              <div style={{marginBottom:4}}>
-                {pids.map(id => chip(id, data.people[id].name, 'var(--brand-soft)', () => set('pids', pids.filter(x => x !== id))))}
-                {extras.map((x, i) => chip('x' + i, x + ' (sin enlazar)', 'var(--surface-alt)', () => set('people', extras.filter((_, j) => j !== i).join(', '))))}
-              </div>
-              <input value={pq} onChange={e => setPq(e.target.value)} placeholder="Escribe un nombre…" style={S.inp}/>
-              {(sugg.length > 0 || (np && !exact)) && (
-                <div style={{border:'1px solid var(--border)', borderRadius:8, background:'var(--surface)', marginTop:4, overflow:'hidden'}}>
-                  {sugg.map(p => <div key={p.id} onClick={() => addP(p.id)} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', borderBottom:'1px solid var(--surface-alt)'}}>{p.name}</div>)}
-                  {np && !exact && <div onClick={createP} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', color:'var(--brand)'}}>+ Crear "{pq.trim()}" en People</div>}
-                </div>
-              )}
-            </div>
-          ))}
-          {L('Asunto', <input value={f.title} onChange={e => set('title', e.target.value)} style={S.inp}/>)}
-          {L('Resumen de la reunión', <textarea value={f.summary} onChange={e => set('summary', e.target.value)} style={{...S.ta, minHeight:160}}/>)}
-          {L('Próximos pasos', <textarea value={f.next} onChange={e => set('next', e.target.value)} style={{...S.ta, minHeight:70}}/>)}
+          <div onClick={onClose} style={{cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>✕</div>
         </div>
-        <div style={{display:'flex', gap:8, justifyContent:'space-between', padding:'10px 18px', borderTop:'1px solid var(--border)'}}>
-          <Btn onClick={save}>Guardar</Btn>
-          {f.id && <Btn v="sec" onClick={del}>Borrar</Btn>}
+        <div style={{borderBottom:'1px solid var(--border)'}}>
+          <div onClick={() => setOpen(o => !o)} style={{padding:'9px 18px', cursor:'pointer', fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, userSelect:'none'}}>
+            {open ? '▾' : '▸'} Datos de la reunión
+          </div>
+          {open && (
+            <div style={{padding:'2px 18px 10px', maxHeight: isMobile ? '55vh' : '50vh', overflowY:'auto'}}>
+              <div style={{display:'grid', gridTemplateColumns: isMobile ? '1fr' : '0.7fr 1fr 1.3fr', gap:'0 10px'}}>
+                {L('Fecha', <input type="date" value={f.date} onChange={e => set('date', e.target.value)} style={S.inp}/>)}
+                {L('Organización', <><input list="mt-orgs" value={f.org} onChange={e => set('org', e.target.value)} style={S.inp}/><datalist id="mt-orgs">{orgs.map(o => <option key={o} value={o}/>)}</datalist></>)}
+                {L('Asunto', <input value={f.title} onChange={e => set('title', e.target.value)} style={S.inp}/>)}
+              </div>
+              {L('Personas (de People)', (
+                <div style={{position:'relative'}}>
+                  <div style={{marginBottom:4}}>
+                    {pids.map(id => chip(id, data.people[id].name, 'var(--brand-soft)', () => set('pids', pids.filter(x => x !== id))))}
+                    {extras.map((x, i) => chip('x' + i, x + ' (sin enlazar)', 'var(--surface-alt)', () => set('people', extras.filter((_, j) => j !== i).join(', '))))}
+                  </div>
+                  <input value={pq} onChange={e => setPq(e.target.value)} placeholder="Escribe un nombre…" style={S.inp}/>
+                  {(sugg.length > 0 || (np && !exact)) && (
+                    <div style={{border:'1px solid var(--border)', borderRadius:8, background:'var(--surface)', marginTop:4, overflow:'hidden'}}>
+                      {sugg.map(p => <div key={p.id} onClick={() => addP(p.id)} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', borderBottom:'1px solid var(--surface-alt)'}}>{p.name}</div>)}
+                      {np && !exact && <div onClick={createP} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', color:'var(--brand)'}}>+ Crear "{pq.trim()}" en People</div>}
+                    </div>
+                  )}
+                </div>
+              ))}
+              {L('Próximos pasos', <textarea value={f.next} onChange={e => set('next', e.target.value)} style={{...S.ta, minHeight:60}}/>)}
+              <div style={{display:'flex', gap:8, justifyContent:'space-between'}}>
+                <Btn onClick={saveData}>Guardar datos</Btn>
+                {f.id && <Btn v="sec" onClick={del}>Borrar reunión</Btn>}
+              </div>
+            </div>
+          )}
+        </div>
+        <div style={{display:'flex', flexDirection:'column', flex:1, minHeight:0, padding:'10px 18px 14px'}}>
+          <div style={{display:'flex', gap:4, alignItems:'center', flexWrap:'nowrap', overflowX:'auto', marginBottom:8}}>
+            <span style={{fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, marginRight:4, flexShrink:0}}>Resumen</span>
+            <button style={{...tb, fontWeight:700}} onMouseDown={e => { e.preventDefault(); cmd('bold'); }}>B</button>
+            <button style={{...tb, fontStyle:'italic'}} onMouseDown={e => { e.preventDefault(); cmd('italic'); }}>I</button>
+            <button style={{...tb, textDecoration:'underline'}} onMouseDown={e => { e.preventDefault(); cmd('underline'); }}>U</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('insertUnorderedList'); }}>• Lista</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('insertOrderedList'); }}>1. Lista</button>
+            <button style={tb} title="Seguir la numeración de la lista anterior" onMouseDown={e => { e.preventDefault(); numFix('continue'); }}>↻ Seguir nº</button>
+            <button style={tb} title="Empezar esta lista en 1" onMouseDown={e => { e.preventDefault(); numFix('restart'); }}>1 Reiniciar</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h2'); }}>Título</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h3'); }}>Subtít.</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'p'); }}>Texto</button>
+            <button style={tb} title="Reducir sangría" onMouseDown={e => { e.preventDefault(); cmd('outdent'); }}>←</button>
+            <button style={tb} title="Aumentar sangría" onMouseDown={e => { e.preventDefault(); cmd('indent'); }}>→</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('removeFormat'); }}>Limpiar</button>
+          </div>
+          <div ref={edRef} className="rich" contentEditable suppressContentEditableWarning onInput={onInput} onPaste={onPaste}
+            style={{flex:1, minHeight:200, overflowY:'auto', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', outline:'none', background:'var(--surface)'}}/>
         </div>
       </div>
     </div>
@@ -7536,10 +7616,10 @@ function MeetingsTab({data, upd, goPerson, go}) {
   }, [Object.keys(data.meetings || {}).filter(id => !data.meetings[id].pids).length]);
   const orgs = [...new Set(all.map(r => r.org).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const nq = pplNorm(q.trim());
-  const list = all.filter(r => (!org || r.org === org) && (!nq || pplNorm([r.title, r.org, r.people, mtLinked(r, data).map(p => p.name).join(' '), r.summary, r.next].join(' ')).indexOf(nq) >= 0))
+  const list = all.filter(r => (!org || r.org === org) && (!nq || pplNorm([r.title, r.org, r.people, mtLinked(r, data).map(p => p.name).join(' '), bkText(r.summary), r.next].join(' ')).indexOf(nq) >= 0))
     .sort((a, b) => {
       if (!sort.k) return (b.date || '').localeCompare(a.date || '');
-      const g = r => sort.k === 'people' ? mtLinked(r, data).map(p => p.name).concat(mtExtras(r)).join(', ') : (r[sort.k] || '');
+      const g = r => sort.k === 'people' ? mtLinked(r, data).map(p => p.name).concat(mtExtras(r)).join(', ') : sort.k === 'summary' ? bkText(r.summary) : (r[sort.k] || '');
       const x = g(a), y = g(b);
       if (!x && y) return 1; if (x && !y) return -1;
       return pplNorm(x).localeCompare(pplNorm(y), 'es') * sort.dir || (b.date || '').localeCompare(a.date || '');
@@ -7548,7 +7628,7 @@ function MeetingsTab({data, upd, goPerson, go}) {
   const arrow = k => sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
   const blank = {id:null, date: todayStr(), org: org || '', people:'', pids:[], title:'', summary:'', next:''};
   const fd = s => s ? s.split('-').reverse().join('/') : '';
-  const sm = s => { const t = (s || '').replace(/\s+/g, ' ').trim(); return t.length > 140 ? t.slice(0, 140) + '…' : t; };
+  const sm = s => { const t = bkText(s); return t.length > 140 ? t.slice(0, 140) + '…' : t; };
   const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)', cursor:'pointer', whiteSpace:'nowrap'};
   const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'top'};
   const ppl = r => <>
@@ -7577,7 +7657,7 @@ function MeetingsTab({data, upd, goPerson, go}) {
                   <td style={{...td, fontWeight:600}}>{r.org}</td>
                   <td style={{...td, minWidth:220}}>{ppl(r)}</td>
                   <td style={td}>{r.title}</td>
-                  <td style={{...td, color:'var(--muted)'}} onMouseEnter={r.summary ? (e => { const q = e.currentTarget.getBoundingClientRect(); const est = Math.min(window.innerHeight - 16, 28 + (r.summary.length / 52 + (r.summary.split('\n').length)) * 20); const top = Math.max(8, Math.min(q.bottom + 4, window.innerHeight - est - 8)); setHov({text: r.summary, x: Math.max(8, Math.min(q.left, window.innerWidth - 460)), y: top}); }) : undefined} onMouseLeave={() => setHov(null)}>{sm(r.summary)}</td>
+                  <td style={{...td, color:'var(--muted)'}} onMouseEnter={r.summary ? (e => { const q = e.currentTarget.getBoundingClientRect(); const est = Math.min(window.innerHeight - 16, 28 + (bkText(r.summary).length / 52 + (r.summary.split(/<br|<\/p|<\/li|\n/).length)) * 20); const top = Math.max(8, Math.min(q.bottom + 4, window.innerHeight - est - 8)); setHov({text: r.summary, x: Math.max(8, Math.min(q.left, window.innerWidth - 460)), y: top}); }) : undefined} onMouseLeave={() => setHov(null)}>{sm(r.summary)}</td>
                 </tr>
               ))}
             </tbody>
@@ -7595,7 +7675,7 @@ function MeetingsTab({data, upd, goPerson, go}) {
           {r.summary && <div style={{fontSize:12, color:'var(--text)', marginTop:4}}>{sm(r.summary)}</div>}
         </div>
       ))}
-      {hov && !edit && <div style={{position:'fixed', left:hov.x, top:hov.y, width:440, maxWidth:'calc(100vw - 16px)', maxHeight:'calc(100vh - 16px)', overflow:'hidden', padding:'10px 12px', background:'var(--surface)', color:'var(--text)', fontSize:13, lineHeight:1.5, whiteSpace:'pre-wrap', border:'1px solid var(--border)', borderRadius:8, boxShadow:'0 8px 30px rgba(0,0,0,0.25)', zIndex:40, pointerEvents:'none'}}>{hov.text}</div>}
+      {hov && !edit && <div style={{position:'fixed', left:hov.x, top:hov.y, width:440, maxWidth:'calc(100vw - 16px)', maxHeight:'calc(100vh - 16px)', overflow:'hidden', padding:'10px 12px', background:'var(--surface)', color:'var(--text)', fontSize:13, lineHeight:1.5, border:'1px solid var(--border)', borderRadius:8, boxShadow:'0 8px 30px rgba(0,0,0,0.25)', zIndex:40, pointerEvents:'none'}}><div className="rich" dangerouslySetInnerHTML={{__html: /<[a-z]/i.test(hov.text) ? hov.text : rtFromPlain(hov.text)}}/></div>}
       {edit && <MeetingModal key={edit.id || 'new'} item={edit} orgs={orgs} data={data} upd={upd} onClose={() => setEdit(null)}/>}
     </div>
   );
