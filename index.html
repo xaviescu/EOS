@@ -7714,6 +7714,18 @@ function DrinksTab({data, upd, go}) {
         ].forEach(r => { if (!Object.keys(d.drinks).some(id => d.drinks[id].name === r.name && String(d.drinks[id].year) === r.year)) d.drinks[uid() + uid()] = r; });
       });
     }
+    if (!(data.seedDone || {}).drinks202612b && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612b) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612b = 1; d.drinks = d.drinks || {};
+        [
+          {"name": "Cune Crianza Magnum", "cat": "Vino", "style": "Tinto Crianza", "maker": "CVNE (Cune)", "origin": "Rioja", "year": "2011", "abv": 0,
+           "grapes": "Tempranillo", "price": 0, "score": 0, "status": "T", "where": "", "pairing": "Carnes asadas, embutidos, quesos curados", "rebuy": "", "photo": "", "url": "", "notes": "Formato magnum (1,5 L)."},
+          {"name": "Imperial Magnum", "cat": "Vino", "style": "Tinto Reserva", "maker": "CVNE (Imperial)", "origin": "Rioja", "year": "", "abv": 0,
+           "grapes": "Tempranillo", "price": 0, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas, cordero asado, quesos curados", "rebuy": "", "photo": "", "url": "", "notes": "Formato magnum (1,5 L). Añada y tipo (Reserva / Gran Reserva) por confirmar."}
+        ].forEach(r => { if (!Object.keys(d.drinks).some(id => d.drinks[id].name === r.name && String(d.drinks[id].year || '') === r.year)) d.drinks[uid() + uid()] = r; });
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
