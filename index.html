@@ -2795,6 +2795,197 @@ function SearchPalette({data, onClose, onNavigate}) {
   );
 }
 
+// =====================================================================
+// Copias de seguridad en una carpeta de OneDrive (cifradas con el mismo PIN)
+// =====================================================================
+const bkDb = () => new Promise((res, rej) => { const r = indexedDB.open('eos-xe-bk', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const bkIdbGet = async k => { const db = await bkDb(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); };
+const bkIdbSet = async (k, v) => { const db = await bkDb(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); };
+const bkLocal = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const bkSha = async s => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))).map(x => x.toString(16).padStart(2, '0')).join('');
+const bkCounts = o => ({'To-Dos': (o.todos || []).length, Trimestres: Object.keys(o.quarters || {}).length, Procesos: (o.processes || []).length, Proyectos: Object.keys(o.weeklyProjects || {}).length,
+  People: Object.keys(o.people || {}).length, Presents: Object.keys(o.gifts || {}).length, Meetings: Object.keys(o.meetings || {}).length, Books: Object.keys(o.books || {}).length,
+  Drinks: Object.keys(o.drinks || {}).length, Restaurants: Object.keys(o.rests || {}).length});
+const bkFmtSize = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(n / 1024) + ' KB';
+async function bkList(dir) {
+  const out = [];
+  for await (const [name, h] of dir.entries()) {
+    const m = h.kind === 'file' && name.match(/^eos-xe-(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) continue;
+    const f = await h.getFile();
+    out.push({name, date: new Date(+m[1], +m[2] - 1, +m[3]), size: f.size, modified: f.lastModified});
+  }
+  return out.sort((a, b) => a.name < b.name ? 1 : -1);
+}
+// Retención: 7 diarias + 1 por semana (4 semanas) + 1 por mes (12 meses)
+function bkPrune(files) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const keep = new Set(), wk = {}, mo = {};
+  files.forEach(f => {
+    const age = Math.round((today - f.date) / 86400000);
+    f.age = age;
+    if (age < 0 || age <= 6) keep.add(f.name);
+    if (age >= 7 && age <= 34) { const g = Math.floor((age - 7) / 7); if (!wk[g] || f.name > wk[g]) wk[g] = f.name; }
+    if (age <= 370) { const g = bkLocal(f.date).slice(0, 7); if (!mo[g] || f.name < mo[g]) mo[g] = f.name; }
+  });
+  Object.values(wk).forEach(n => keep.add(n)); Object.values(mo).forEach(n => keep.add(n));
+  return files.filter(f => !keep.has(f.name));
+}
+async function bkWrite(dir, name, payload) {
+  const text = JSON.stringify(payload);
+  const fh = await dir.getFileHandle(name, {create: true});
+  const w = await fh.createWritable(); await w.write(text); await w.close();
+  const back = JSON.parse(await (await fh.getFile()).text());   // verificación: se vuelve a leer y se compara la huella
+  return (await bkSha(back.encrypted_data)) === payload.sha256;
+}
+
+function BackupManager({dRef, cryptoKey, open, onClose, onRestore}) {
+  const isMobile = useIsMobile();
+  const supported = typeof window.showDirectoryPicker === 'function' && !isMobile;
+  const [dir, setDir] = useState(null);
+  const [perm, setPerm] = useState('none');      // none | prompt | granted
+  const [files, setFiles] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [hide, setHide] = useState(() => { try { return sessionStorage.getItem('eos-bk-hide') === '1'; } catch (e) { return false; } });
+  const ran = useRef(false);
+  const refresh = async h => { try { setFiles(await bkList(h)); } catch (e) { setFiles([]); } };
+  const doBackup = async (h, tag) => {
+    const name = 'eos-xe-' + bkLocal(new Date()) + (tag ? '-' + tag : '') + '.json';
+    const {ciphertext, iv} = await encryptJSON(dRef.current, cryptoKey);
+    const payload = {app: 'eos-xe', created: new Date().toISOString(), iv, encrypted_data: ciphertext, sha256: await bkSha(ciphertext), counts: bkCounts(dRef.current)};
+    const ok = await bkWrite(h, name, payload);
+    if (!ok) throw new Error('La copia se escribió pero la verificación no coincide.');
+    const gone = bkPrune(await bkList(h));
+    for (const f of gone) { try { await h.removeEntry(f.name); } catch (e) {} }
+    return name;
+  };
+  const auto = async h => {
+    try {
+      let list = await bkList(h);
+      const today = bkLocal(new Date());
+      if (!list.some(f => f.name.indexOf('eos-xe-' + today) === 0)) { await doBackup(h); }
+      else { const gone = bkPrune(list); for (const f of gone) { try { await h.removeEntry(f.name); } catch (e) {} } }
+      await refresh(h);
+    } catch (e) { setMsg('Error en la copia automática: ' + ((e && e.message) || e)); }
+  };
+  useEffect(() => {
+    if (!supported || ran.current) return;
+    ran.current = true;
+    (async () => {
+      try {
+        const h = await bkIdbGet('dir');
+        if (!h) return;
+        setDir(h);
+        const p = await h.queryPermission({mode: 'readwrite'});
+        setPerm(p === 'granted' ? 'granted' : 'prompt');
+        if (p === 'granted') setTimeout(() => auto(h), 4000);
+        else { try { await refresh(h); } catch (e) {} }
+      } catch (e) {}
+    })();
+  }, []);
+  const pick = async () => {
+    try {
+      const h = await window.showDirectoryPicker({mode: 'readwrite', id: 'eos-xe-backups', startIn: 'documents'});
+      await bkIdbSet('dir', h); setDir(h); setPerm('granted'); setMsg('');
+      await auto(h);
+    } catch (e) { if (e && e.name !== 'AbortError') setMsg('No se pudo elegir la carpeta: ' + e.message); }
+  };
+  const reactivate = async () => {
+    try {
+      const p = await dir.requestPermission({mode: 'readwrite'});
+      if (p === 'granted') { setPerm('granted'); await auto(dir); }
+    } catch (e) { setMsg('No se pudo reactivar: ' + e.message); }
+  };
+  const now = async () => {
+    setBusy(true); setMsg('');
+    try {
+      const n = await doBackup(dir, new Date().toTimeString().slice(0, 5).replace(':', ''));
+      await refresh(dir); setMsg('Copia creada y verificada: ' + n);
+    } catch (e) { setMsg('Error: ' + ((e && e.message) || e)); }
+    setBusy(false);
+  };
+  const readFile = async name => JSON.parse(await (await (await dir.getFileHandle(name)).getFile()).text());
+  const check = async name => {
+    setBusy(true); setMsg('');
+    try {
+      const f = await readFile(name);
+      if ((await bkSha(f.encrypted_data)) !== f.sha256) throw new Error('La huella no coincide: el archivo está dañado.');
+      const o = await decryptJSON(f.encrypted_data, f.iv, cryptoKey);
+      const a = bkCounts(o), c = bkCounts(dRef.current);
+      setMsg('Copia correcta (' + name + '). Copia / ahora: ' + Object.keys(a).map(k => k + ' ' + a[k] + '/' + c[k]).join(' · '));
+    } catch (e) { setMsg('Error al comprobar: ' + ((e && e.message) || e) + ' (¿PIN distinto?)'); }
+    setBusy(false);
+  };
+  const restore = async name => {
+    if (!confirm('¿Restaurar la copia ' + name + '?\n\nAntes se guardará una copia del estado actual (previa). Lo que has hecho después de esa fecha se perderá.')) return;
+    setBusy(true); setMsg('');
+    try {
+      const f = await readFile(name);
+      if ((await bkSha(f.encrypted_data)) !== f.sha256) throw new Error('La huella no coincide: el archivo está dañado.');
+      const o = await decryptJSON(f.encrypted_data, f.iv, cryptoKey);
+      await doBackup(dir, 'previa-' + new Date().toTimeString().slice(0, 5).replace(':', ''));
+      onRestore(o);
+      await refresh(dir); setMsg('Restaurada la copia ' + name + '.');
+    } catch (e) { setMsg('Error al restaurar: ' + ((e && e.message) || e)); }
+    setBusy(false);
+  };
+  const last = files.length ? files.reduce((m, f) => f.modified > m ? f.modified : m, 0) : 0;
+  const days = last ? (Date.now() - last) / 86400000 : null;
+  const old = supported && dir && perm === 'granted' && files.length > 0 && days > 2;
+  const bar = txt => !hide && <div style={{position:'fixed', top:8, left:'50%', transform:'translateX(-50%)', zIndex:900, background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, boxShadow:'0 4px 16px rgba(0,0,0,0.2)', padding:'8px 12px', fontSize:13, display:'flex', gap:10, alignItems:'center', maxWidth:'92vw'}}>{txt}<Btn v="sec" onClick={() => { setHide(true); try { sessionStorage.setItem('eos-bk-hide', '1'); } catch (e) {} }} style={{fontSize:12, padding:'4px 10px'}}>Ocultar</Btn></div>;
+  return (
+    <>
+      {supported && !open && !dir && bar(<><span>Las copias de seguridad no están activadas.</span><Btn onClick={() => window.dispatchEvent(new Event('eos-open-backups'))} style={{fontSize:12, padding:'4px 10px'}}>Activar</Btn></>)}
+      {supported && !open && dir && perm === 'prompt' && bar(<><span>Reactiva las copias de seguridad (1 clic).</span><Btn onClick={reactivate} style={{fontSize:12, padding:'4px 10px'}}>Reactivar</Btn></>)}
+      {old && !open && bar(<span style={{color:'var(--err-line)', fontWeight:600}}>La última copia de seguridad tiene {Math.floor(days)} días.</span>)}
+      {open && (
+        <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 0 : 16, overflow:'hidden'}}>
+          <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:680, height: isMobile ? '100%' : 'auto', maxHeight: isMobile ? '100%' : '90vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
+            <div style={{display:'flex', gap:12, alignItems:'center', padding:'14px 18px', borderBottom:'1px solid var(--border)'}}>
+              <div style={{flex:1, fontSize:17, fontWeight:600, color:'var(--text)'}}>Copias de seguridad</div>
+              <div onClick={onClose} style={isMobile ? {cursor:'pointer', color:'var(--brand)', fontSize:15, fontWeight:600, padding:'12px 4px', order:-1} : {cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>{isMobile ? '‹ Atrás' : '✕'}</div>
+            </div>
+            <div style={{padding:'14px 18px', overflowY:'auto', flex:1, fontSize:13, color:'var(--text)'}}>
+              {!supported && <div>Las copias automáticas a carpeta solo funcionan en Chrome o Edge en el ordenador. En el móvil no hacen falta: las hace el ordenador. Aquí puedes usar "Exportar backup" del menú.</div>}
+              {supported && !dir && (
+                <div>
+                  <div style={{marginBottom:10}}>Elige una carpeta de tu OneDrive (por ejemplo «1. EOS XE\Copias»). Cada día, al abrir la app, se guarda allí una copia cifrada con tu PIN. Se conservan 7 diarias, 4 semanales y 12 mensuales.</div>
+                  <Btn onClick={pick}>Elegir carpeta</Btn>
+                </div>
+              )}
+              {supported && dir && (
+                <div>
+                  <div style={{marginBottom:6}}>Carpeta: <b>{dir.name}</b>{perm !== 'granted' ? ' (sin permiso ahora)' : ''}</div>
+                  <div style={{marginBottom:10, color: old ? 'var(--err-line)' : 'var(--muted)'}}>{last ? 'Última copia: ' + new Date(last).toLocaleString('es-ES') : 'Todavía no hay copias.'}{old ? ' — hace más de 2 días' : ''}</div>
+                  <div style={{display:'flex', gap:8, marginBottom:12, flexWrap:'wrap'}}>
+                    {perm !== 'granted' ? <Btn onClick={reactivate}>Reactivar permiso</Btn> : <Btn onClick={now} disabled={busy}>Hacer copia ahora</Btn>}
+                    <Btn v="sec" onClick={pick} disabled={busy}>Cambiar carpeta</Btn>
+                  </div>
+                  {perm === 'granted' && (
+                    <div style={{border:'1px solid var(--border)', borderRadius:8, overflow:'hidden'}}>
+                      {files.length === 0 && <div style={{padding:12, color:'var(--muted)'}}>Sin copias todavía.</div>}
+                      {files.map(f => (
+                        <div key={f.name} style={{display:'flex', gap:8, alignItems:'center', padding:'8px 12px', borderBottom:'1px solid var(--surface-alt)', flexWrap:'wrap'}}>
+                          <div style={{flex:1, minWidth:150}}>{f.name.replace(/^eos-xe-/, '').replace(/\.json$/, '')}<span style={{color:'var(--muted)'}}> · {bkFmtSize(f.size)}</span></div>
+                          <Btn v="sec" onClick={() => check(f.name)} disabled={busy} style={{fontSize:12, padding:'5px 10px'}}>Comprobar</Btn>
+                          <Btn v="sec" onClick={() => restore(f.name)} disabled={busy} style={{fontSize:12, padding:'5px 10px'}}>Restaurar</Btn>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              {busy && <div style={{marginTop:10, color:'var(--muted)'}}>Trabajando…</div>}
+              {msg && <div style={{marginTop:10, color: /^Error/.test(msg) ? 'var(--err-line)' : 'var(--text)', wordBreak:'break-word'}}>{msg}</div>}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function App({bundle, onLogout}) {
   const {client, key, state: initial} = bundle;
   const isMobile = useIsMobile();
@@ -2852,6 +3043,9 @@ function App({bundle, onLogout}) {
   const importRef = useRef();
   const saveTimer = useRef(null);
   const skipNextSave = useRef(false);
+  const forceSave = useRef(false);
+  const [backupOpen, setBackupOpen] = useState(false);
+  useEffect(() => { const f = () => setBackupOpen(true); window.addEventListener('eos-open-backups', f); return () => window.removeEventListener('eos-open-backups', f); }, []);
   const lastSavedSerial = useRef(JSON.stringify(initial));
   const baseRef = useRef(JSON.parse(JSON.stringify(initial)));   // último estado conocido del servidor
   const dRef = useRef(d);
@@ -2868,7 +3062,8 @@ function App({bundle, onLogout}) {
       try {
         // Antes de guardar, mirar si otro dispositivo/pestaña ha cambiado el servidor; si es así, fusionar en vez de pisar.
         let toSave = d, merged = false;
-        try {
+        const forced = forceSave.current; forceSave.current = false;
+        if (!forced) try {
           const {data: srv} = await client.from('eos_data').select('encrypted_data,iv').eq('id', ROW_ID).maybeSingle();
           if (srv && srv.encrypted_data) {
             const theirs = await decryptJSON(srv.encrypted_data, srv.iv, key);
@@ -3224,6 +3419,7 @@ function App({bundle, onLogout}) {
                   [theme === 'dark' ? 'Switch to Light' : 'Switch to Dark', () => { setTheme(theme === 'dark' ? 'light' : 'dark'); setMoreOpen(false); }],
                   ['Exportar backup', () => { exportJSON(); setMoreOpen(false); }],
                   ['Importar backup', () => { importRef.current && importRef.current.click(); setMoreOpen(false); }],
+                  ['Copias de seguridad', () => { setBackupOpen(true); setMoreOpen(false); }],
                   ['Debug: dump areas', () => {
                     setMoreOpen(false);
                     const areasList = ((d.vision && d.vision.areasList) || []).map(a => ({k: a.k, label: a.label}));
@@ -3306,6 +3502,7 @@ function App({bundle, onLogout}) {
         </div>
         </YearCtx.Provider>
       </main>
+      <BackupManager dRef={dRef} cryptoKey={key} open={backupOpen} onClose={() => setBackupOpen(false)} onRestore={o => { forceSave.current = true; setD(normalizeData(o)); }}/>
       {searchOpen && (
         <SearchPalette data={d} onClose={() => setSearchOpen(false)}
           onNavigate={it => {
