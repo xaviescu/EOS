@@ -6551,7 +6551,7 @@ function BookModal({book, topics, upd, onClose, nextN}) {
     set('cover', u);
     if (idRef.current) upd(d => { if (d.books && d.books[idRef.current]) d.books[idRef.current].cover = u; });
   };
-  const L = (label, el) => <div style={{marginBottom:8}}><label style={S.lbl}>{label}</label>{el}</div>;
+  const L = (label, el) => <div style={{marginBottom:6, minWidth:0}}><label style={S.lbl}>{label}</label>{el}</div>;
   const tb = {border:'1px solid var(--border)', background:'var(--surface)', borderRadius:4, padding:'4px 7px', fontSize:12.5, cursor:'pointer', color:'var(--text)', minWidth:26, whiteSpace:'nowrap', flexShrink:0};
   const meta = [f.author, f.score ? f.score + ' ★' : '', bkShow(f.read), f.topic].filter(Boolean).join(' · ');
   return (
@@ -6570,10 +6570,12 @@ function BookModal({book, topics, upd, onClose, nextN}) {
             {open ? '▾' : '▸'} Datos del libro
           </div>
           {open && (
-            <div style={{padding:'4px 18px 14px', maxHeight: isMobile ? '55vh' : '45vh', overflowY:'auto'}}>
-              {L('Libro', <input value={f.title} onChange={e => set('title', e.target.value)} style={S.inp} autoFocus={!f.id}/>)}
-              {L('Autor', <input value={f.author} onChange={e => set('author', e.target.value)} style={S.inp}/>)}
-              <div style={{display:'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr 1fr 1fr 1fr', gap:10}}>
+            <div style={{padding:'2px 18px 10px', maxHeight: isMobile ? '55vh' : '60vh', overflowY:'auto'}}>
+              <div style={{display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:'0 10px'}}>
+                {L('Libro', <input value={f.title} onChange={e => set('title', e.target.value)} style={S.inp} autoFocus={!f.id}/>)}
+                {L('Autor', <input value={f.author} onChange={e => set('author', e.target.value)} style={S.inp}/>)}
+              </div>
+              <div style={{display:'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1.3fr 0.7fr 1.2fr 1fr 0.8fr', gap:'0 10px'}}>
                 {L('Leído', <input type="date" value={f.read} onChange={e => set('read', e.target.value)} style={S.inp}/>)}
                 {L('Nota (1-5)', <select value={f.score} onChange={e => set('score', parseInt(e.target.value))} style={S.inp}><option value={0}>–</option>{[1,2,3,4,5].map(n => <option key={n} value={n}>{n}</option>)}</select>)}
                 {L('Tema', <input list="bk-topics" value={f.topic} onChange={e => set('topic', e.target.value)} style={S.inp}/>)}
@@ -6581,13 +6583,15 @@ function BookModal({book, topics, upd, onClose, nextN}) {
                 {L('Papel', <select value={f.paper ? 'Y' : 'N'} onChange={e => set('paper', e.target.value === 'Y')} style={S.inp}><option value="N">No</option><option value="Y">Sí</option></select>)}
               </div>
               <datalist id="bk-topics">{topics.map(t => <option key={t} value={t}/>)}</datalist>
-              {L('Comentarios', <input value={f.comments} onChange={e => set('comments', e.target.value)} style={S.inp}/>)}
-              {L('Portada (URL de imagen)', (
-                <div style={{display:'flex', gap:8}}>
-                  <input value={f.cover && f.cover !== 'none' ? f.cover : ''} onChange={e => set('cover', e.target.value)} style={{...S.inp, flex:1}} placeholder="https://…"/>
-                  <Btn v="sec" onClick={findCover} disabled={busyCov} style={{fontSize:12, padding:'6px 12px'}}>{busyCov ? 'Buscando…' : 'Buscar'}</Btn>
-                </div>))}
-              <div style={{display:'flex', gap:8, justifyContent:'space-between', marginTop:6}}>
+              <div style={{display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:'0 10px'}}>
+                {L('Comentarios', <input value={f.comments} onChange={e => set('comments', e.target.value)} style={S.inp}/>)}
+                {L('Portada (URL de imagen)', (
+                  <div style={{display:'flex', gap:6}}>
+                    <input value={f.cover && f.cover !== 'none' ? f.cover : ''} onChange={e => set('cover', e.target.value)} style={{...S.inp, flex:1, minWidth:0}} placeholder="https://…"/>
+                    <Btn v="sec" onClick={findCover} disabled={busyCov} style={{fontSize:12, padding:'6px 10px'}}>{busyCov ? '…' : 'Buscar'}</Btn>
+                  </div>))}
+              </div>
+              <div style={{display:'flex', gap:8, justifyContent:'space-between'}}>
                 <Btn onClick={saveData}>Guardar datos</Btn>
                 {f.id && <Btn v="sec" onClick={del}>Borrar libro</Btn>}
               </div>
