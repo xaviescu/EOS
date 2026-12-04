@@ -6480,7 +6480,7 @@ function BookModal({book, topics, upd, onClose}) {
   const tb = {border:'1px solid var(--border)', background:'var(--surface)', borderRadius:4, padding:'4px 10px', fontSize:13, cursor:'pointer', color:'var(--text)', minWidth:32};
   const meta = [f.author, f.score ? f.score + ' ★' : '', bkShow(f.read), f.topic].filter(Boolean).join(' · ');
   return (
-    <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:50, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 0 : 16}}>
+    <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 'env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0' : 16, boxSizing:'border-box'}}>
       <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:1000, height: isMobile ? '100%' : '92vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
         <div style={{display:'flex', gap:12, alignItems:'center', padding:'14px 18px', borderBottom:'1px solid var(--border)'}}>
           <CoverImg url={bkCover(f)} w={70} h={100} onClick={() => setZoom(true)}/>
@@ -6520,7 +6520,7 @@ function BookModal({book, topics, upd, onClose}) {
           )}
         </div>
         {zoom && bkCover(f) && (
-          <div onClick={() => setZoom(false)} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.8)', zIndex:60, display:'flex', alignItems:'center', justifyContent:'center', cursor:'zoom-out'}}>
+          <div onClick={() => setZoom(false)} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.8)', zIndex:1200, display:'flex', alignItems:'center', justifyContent:'center', cursor:'zoom-out'}}>
             <img src={bkCover(f)} style={{maxHeight:'90vh', maxWidth:'90vw', borderRadius:6, boxShadow:'0 10px 40px rgba(0,0,0,0.5)'}}/>
           </div>
         )}
