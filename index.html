@@ -652,7 +652,8 @@ const INIT = {
   stdWeeklyEvents: [],
   monthNotes: {},
   weeklyProjects: {},
-  yearRocks: {}
+  yearRocks: {},
+  people: {}
 };
 
 const ensureQ = (d, qk) => {
@@ -1642,6 +1643,8 @@ function Icon({name, size}) {
     hockey: <g><path d="M5 3l5 14a3 3 0 003 2h5"/><circle cx="18" cy="6" r="2"/></g>,
     // Fútbol — balón
     futbol: <g><circle cx="12" cy="12" r="9"/><path d="M12 8l3.5 2.5-1.3 4h-4.4l-1.3-4z"/><path d="M12 8V3M15.5 10.5L20 9M14.2 14.5l2.6 4M9.8 14.5l-2.6 4M8.5 10.5L4 9"/></g>,
+    // People — usuario
+    people: <g><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></g>,
     // Rocks — mountain
     rocks_all: <g><path d="M3 20l6-11 4 6 3-4 5 9z"/><path d="M13 15l-4 5"/></g>,
     // Projects — capas
@@ -3030,7 +3033,8 @@ function App({bundle, onLogout}) {
     ]},
     {label:'Reference', items: [
       ['hockey','Hockey'],
-      ['futbol','Fútbol']
+      ['futbol','Fútbol'],
+      ['people','People']
     ]}
   ];
   const GNAV_FLAT = GNAV.flatMap(s => s.items);
@@ -3237,6 +3241,7 @@ function App({bundle, onLogout}) {
           {tab === 'month' && <MonthTab data={d} upd={upd} goToDay={goToDay}/>}
           {tab === 'hockey' && <HockeyTab data={d} upd={upd} client={client}/>}
           {tab === 'futbol' && <FootballTab client={client}/>}
+          {tab === 'people' && <PeopleTab data={d} upd={upd}/>}
           {tab === 'rocks_all' && <RocksTab data={d} upd={upd}/>}
           {tab === 'projects' && <ProjectsTab data={d} upd={upd}/>}
           {tab === 'scorecard' && <ScorecardTab data={d} upd={upd}/>}
@@ -6095,6 +6100,227 @@ function FootballBarca({client}) {
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+// =====================================================================
+// People: fichas de personas (referencia). Datos en data.people = {id: {name, text}}
+// text: una línea por viñeta; 2 espacios de sangría = un nivel; "- " = viñeta
+// =====================================================================
+const pplNorm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function pplLines(text) {
+  const out = [];
+  String(text || '').split('\n').forEach(raw => {
+    if (!raw.trim()) return;
+    const m = raw.replace(/\t/g, '    ').match(/^(\s*)([-*•·▪]\s+)?(.*)$/);
+    out.push({lvl: Math.floor(m[1].length / 2), bullet: !!m[2], t: m[3].trim()});
+  });
+  return out;
+}
+// Convierte texto pegado de OneNote (viñetas con sangría) en fichas
+function pplParse(raw) {
+  const lines = String(raw || '').replace(/\r/g, '').replace(/ /g, ' ').split('\n').map(l => {
+    const m = l.replace(/\t/g, '    ').match(/^(\s*)([-*•·▪●○◦▪■□]\s*)?(.*)$/);
+    return {w: m[1].length, bul: !!m[2], t: m[3].trim(), blank: !l.trim()};
+  });
+  const widths = [...new Set(lines.filter(l => !l.blank && l.bul).map(l => l.w))].sort((a, b) => a - b);
+  const rank = w => { let r = 0; widths.forEach((x, i) => { if (x <= w) r = i; }); return r; };
+  const people = [];
+  let cur = null, afterBlank = true;
+  const push = (lvl, bullet, t) => { if (cur && t) cur.lines.push('  '.repeat(Math.max(0, lvl)) + (bullet ? '- ' : '') + t); };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (l.blank) { afterBlank = true; continue; }
+    const nxt = lines[i + 1];
+    if (l.bul && rank(l.w) === 0) {
+      if (cur && cur.titled && (!afterBlank || !cur.lines.length)) push(0, true, l.t);
+      else if (l.t) { cur = {name: l.t, titled: false, lines: []}; people.push(cur); }
+    } else if (!l.bul && afterBlank && (!cur || (nxt && !nxt.blank && nxt.bul))) {
+      cur = {name: l.t, titled: true, lines: []}; people.push(cur);
+    } else if (l.bul) {
+      push(cur && cur.titled ? rank(l.w) : rank(l.w) - 1, true, l.t);
+    } else {
+      push(cur && cur.titled ? 0 : 0, false, l.t);
+    }
+    afterBlank = false;
+  }
+  return people.map(p => ({name: p.name, text: p.lines.join('\n')}));
+}
+function pplLoadDocx() {
+  return new Promise((res, rej) => {
+    if (window.docx) return res(window.docx);
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.min.js';
+    s.onload = () => res(window.docx);
+    s.onerror = () => rej(new Error('No se pudo cargar el generador de Word'));
+    document.head.appendChild(s);
+  });
+}
+async function pplExportWord(list) {
+  const D = await pplLoadDocx();
+  const {Document, Packer, Paragraph, TextRun, HeadingLevel} = D;
+  const kids = [new Paragraph({text: 'People', heading: HeadingLevel.TITLE})];
+  let letter = '';
+  list.forEach(p => {
+    const L = (pplNorm(p.name).charAt(0) || '#').toUpperCase();
+    if (L !== letter) { letter = L; kids.push(new Paragraph({text: L, heading: HeadingLevel.HEADING_1})); }
+    kids.push(new Paragraph({text: p.name, heading: HeadingLevel.HEADING_2}));
+    pplLines(p.text).forEach(x => {
+      if (x.bullet) kids.push(new Paragraph({children: [new TextRun(x.t)], bullet: {level: Math.min(x.lvl, 8)}}));
+      else kids.push(new Paragraph({children: [new TextRun(x.t)], indent: {left: 360 * (x.lvl + 1)}}));
+    });
+  });
+  const doc = new Document({
+    styles: {
+      default: {document: {run: {font: 'Calibri', size: 22}}},
+      paragraphStyles: [
+        {id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+         run: {size: 32, bold: true, color: '3B3F8F'}, paragraph: {spacing: {before: 360, after: 120}, outlineLevel: 0}},
+        {id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+         run: {size: 26, bold: true, color: '1F2937'}, paragraph: {spacing: {before: 240, after: 80}, outlineLevel: 1}}
+      ]
+    },
+    sections: [{properties: {page: {size: {width: 11906, height: 16838}, margin: {top: 1134, bottom: 1134, left: 1134, right: 1134}}}, children: kids}]
+  });
+  const blob = await Packer.toBlob(doc);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'People-' + todayStr() + '.docx';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+function PeopleTab({data, upd}) {
+  const isMobile = useIsMobile();
+  const [q, setQ] = useState('');
+  const [sel, setSel] = useState(null);
+  const [edit, setEdit] = useState(null);       // {id, name, text}
+  const [imp, setImp] = useState(null);         // texto a importar (null = cerrado)
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const all = Object.keys(data.people || {}).map(id => ({id, ...data.people[id]}))
+    .sort((a, b) => pplNorm(a.name).localeCompare(pplNorm(b.name), 'es'));
+  const nq = pplNorm(q.trim());
+  const list = nq ? all.filter(p => pplNorm(p.name).indexOf(nq) >= 0 || pplNorm(p.text).indexOf(nq) >= 0) : all;
+  const cur = sel && (data.people || {})[sel] ? {id: sel, ...data.people[sel]} : null;
+  const letters = [];
+  list.forEach(p => {
+    const L = (pplNorm(p.name).charAt(0) || '#').toUpperCase();
+    if (!letters.length || letters[letters.length - 1].L !== L) letters.push({L, items: []});
+    letters[letters.length - 1].items.push(p);
+  });
+  const savePerson = () => {
+    if (!edit || !edit.name.trim()) return;
+    const id = edit.id || (uid() + uid());
+    upd(d => { d.people = d.people || {}; d.people[id] = {name: edit.name.trim(), text: edit.text || ''}; });
+    setSel(id); setEdit(null);
+  };
+  const delPerson = id => {
+    if (!confirm('¿Borrar esta ficha?')) return;
+    upd(d => { delete d.people[id]; });
+    setSel(null); setEdit(null);
+  };
+  const addNote = () => {
+    if (!cur || !note.trim()) return;
+    const line = '- ' + todayStr().replace(/-/g, '.') + ' ' + note.trim();
+    upd(d => { const p = d.people[cur.id]; p.text = (p.text ? p.text + '\n' : '') + line; });
+    setNote('');
+  };
+  const impPreview = imp != null ? pplParse(imp) : [];
+  const doImport = () => {
+    const have = {}; all.forEach(p => { have[pplNorm(p.name)] = 1; });
+    const fresh = impPreview.filter(p => !have[pplNorm(p.name)]);
+    upd(d => { d.people = d.people || {}; fresh.forEach(p => { d.people[uid() + uid()] = {name: p.name, text: p.text}; }); });
+    alert(fresh.length + ' fichas añadidas' + (impPreview.length - fresh.length ? ' (' + (impPreview.length - fresh.length) + ' ya existían y se han saltado)' : ''));
+    setImp(null);
+  };
+  const doExport = async () => {
+    setBusy(true);
+    try { await pplExportWord(all); } catch (e) { alert(e.message || e); }
+    setBusy(false);
+  };
+  const showList = !isMobile || !(cur || edit);
+  const showDetail = !isMobile || !!(cur || edit);
+  return (
+    <div>
+      <PageTitle icon="people">People</PageTitle>
+      <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:12}}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar en nombres y notas…"
+          style={{...S.inp, flex:1, minWidth:160, maxWidth:360}}/>
+        <Btn onClick={() => { setSel(null); setEdit({id:null, name:'', text:''}); }} style={{fontSize:12, padding:'6px 14px'}}>+ Persona</Btn>
+        <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
+        {!isMobile && <Btn v="sec" onClick={doExport} disabled={busy || !all.length} style={{fontSize:12, padding:'6px 14px'}}>{busy ? 'Generando…' : 'Export Word'}</Btn>}
+      </div>
+      {imp != null && (
+        <div style={{...S.card, marginBottom:12}}>
+          <div style={{fontSize:13, color:'var(--muted)', marginBottom:8}}>Pega aquí el texto de OneNote (con sus viñetas y sangrías). Cada persona separada por una línea en blanco.</div>
+          <textarea value={imp} onChange={e => setImp(e.target.value)} style={{...S.ta, minHeight:180}} placeholder="* Nombre&#10;   * nota&#10;   * nota"/>
+          <div style={{display:'flex', gap:8, alignItems:'center', marginTop:8}}>
+            <Btn onClick={doImport} disabled={!impPreview.length}>Importar {impPreview.length} fichas</Btn>
+            <Btn v="sec" onClick={() => setImp(null)}>Cancelar</Btn>
+            <span style={{fontSize:12, color:'var(--muted)'}}>{impPreview.length ? 'Primeras: ' + impPreview.slice(0, 4).map(p => p.name).join(', ') + '…' : ''}</span>
+          </div>
+        </div>
+      )}
+      <div style={{display:'grid', gridTemplateColumns: isMobile ? '1fr' : '280px 1fr', gap:16, alignItems:'start'}}>
+        {showList && (
+          <div style={{...S.card, padding:'8px 0', maxHeight: isMobile ? 'none' : '70vh', overflowY:'auto', marginBottom:0}}>
+            {!all.length && <div style={{padding:'12px 16px', color:'var(--muted)', fontSize:13}}>Aún no hay fichas. Pulsa "Importar" o "+ Persona".</div>}
+            {all.length > 0 && !list.length && <div style={{padding:'12px 16px', color:'var(--muted)', fontSize:13}}>Sin resultados.</div>}
+            {letters.map(g => (
+              <div key={g.L}>
+                <div style={{padding:'6px 16px', fontSize:11, fontWeight:700, color:'var(--muted-soft)', letterSpacing:0.6}}>{g.L}</div>
+                {g.items.map(p => (
+                  <div key={p.id} onClick={() => { setSel(p.id); setEdit(null); }}
+                    style={{padding:'7px 16px', cursor:'pointer', fontSize:14, color:'var(--text)',
+                            background: sel === p.id ? 'var(--surface-alt)' : 'transparent',
+                            borderLeft: sel === p.id ? '3px solid var(--brand)' : '3px solid transparent'}}>{p.name}</div>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+        {showDetail && (
+          <div style={{...S.card, marginBottom:0, minHeight:120}}>
+            {isMobile && (cur || edit) && <div onClick={() => { setSel(null); setEdit(null); }} style={{cursor:'pointer', color:'var(--brand)', fontSize:13, marginBottom:10}}>‹ Atrás</div>}
+            {edit ? (
+              <div>
+                <input value={edit.name} onChange={e => setEdit({...edit, name: e.target.value})} placeholder="Nombre (y empresa entre paréntesis)" style={{...S.inp, marginBottom:8, fontWeight:600}}/>
+                <textarea value={edit.text} onChange={e => setEdit({...edit, text: e.target.value})} style={{...S.ta, minHeight:280}}
+                  placeholder="- Una viñeta por línea&#10;  - Subnivel: 2 espacios delante"/>
+                <div style={{fontSize:11, color:'var(--muted)', margin:'4px 0 8px'}}>Una línea por viñeta. Para un subnivel, 2 espacios delante antes del guion.</div>
+                <div style={{display:'flex', gap:8}}>
+                  <Btn onClick={savePerson}>Guardar</Btn>
+                  <Btn v="sec" onClick={() => setEdit(null)}>Cancelar</Btn>
+                </div>
+              </div>
+            ) : cur ? (
+              <div>
+                <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:8, marginBottom:10}}>
+                  <h3 style={{margin:0, fontSize:18, fontWeight:600, color:'var(--text)'}}>{cur.name}</h3>
+                  <div style={{display:'flex', gap:6, flexShrink:0}}>
+                    <Btn v="sec" onClick={() => setEdit({id:cur.id, name:cur.name, text:cur.text})} style={{fontSize:12, padding:'6px 12px'}}>Editar</Btn>
+                    <Btn v="sec" onClick={() => delPerson(cur.id)} style={{fontSize:12, padding:'6px 12px'}}>Borrar</Btn>
+                  </div>
+                </div>
+                {pplLines(cur.text).map((x, i) => (
+                  <div key={i} style={{display:'flex', gap:8, paddingLeft: x.lvl * 20, fontSize:14, lineHeight:1.5, color:'var(--text)', marginBottom:2}}>
+                    {x.bullet ? <span style={{color:'var(--muted-soft)'}}>{x.lvl % 2 ? '–' : '•'}</span> : null}
+                    <span style={{wordBreak:'break-word'}}>{x.t}</span>
+                  </div>
+                ))}
+                <div style={{display:'flex', gap:8, marginTop:14}}>
+                  <input value={note} onChange={e => setNote(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') addNote(); }}
+                    placeholder="+ nota con fecha de hoy (Intro para añadir)" style={{...S.inp, flex:1}}/>
+                  <Btn v="sec" onClick={addNote} style={{fontSize:12, padding:'6px 12px'}}>Añadir</Btn>
+                </div>
+              </div>
+            ) : (
+              <div style={{color:'var(--muted)', fontSize:13}}>Elige una persona de la lista.</div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
