@@ -654,7 +654,8 @@ const INIT = {
   weeklyProjects: {},
   yearRocks: {},
   people: {},
-  gifts: {}
+  gifts: {},
+  books: {}
 };
 
 const ensureQ = (d, qk) => {
@@ -1648,6 +1649,8 @@ function Icon({name, size}) {
     people: <g><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></g>,
     // Regalos — caja de regalo
     gifts: <g><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v8a1 1 0 001 1h12a1 1 0 001-1v-8"/><path d="M7.5 8a2.5 2.5 0 010-5C10 3 12 8 12 8M16.5 8a2.5 2.5 0 000-5C14 3 12 8 12 8"/></g>,
+    // Books — libro abierto
+    books: <g><path d="M2 5a2 2 0 012-2h6a2 2 0 012 2v15a2 2 0 00-2-2H2z"/><path d="M22 5a2 2 0 00-2-2h-6a2 2 0 00-2 2v15a2 2 0 012-2h8z"/></g>,
     // Rocks — mountain
     rocks_all: <g><path d="M3 20l6-11 4 6 3-4 5 9z"/><path d="M13 15l-4 5"/></g>,
     // Projects — capas
@@ -3038,7 +3041,8 @@ function App({bundle, onLogout}) {
       ['hockey','Hockey'],
       ['futbol','Fútbol'],
       ['people','People'],
-      ['gifts','Regalos']
+      ['gifts','Regalos'],
+      ['books','Books']
     ]}
   ];
   const GNAV_FLAT = GNAV.flatMap(s => s.items);
@@ -3247,6 +3251,7 @@ function App({bundle, onLogout}) {
           {tab === 'futbol' && <FootballTab client={client}/>}
           {tab === 'people' && <PeopleTab data={d} upd={upd}/>}
           {tab === 'gifts' && <PeopleTab data={d} upd={upd} mode="gifts"/>}
+          {tab === 'books' && <BooksTab data={d} upd={upd}/>}
           {tab === 'rocks_all' && <RocksTab data={d} upd={upd}/>}
           {tab === 'projects' && <ProjectsTab data={d} upd={upd}/>}
           {tab === 'scorecard' && <ScorecardTab data={d} upd={upd}/>}
@@ -6336,6 +6341,176 @@ function PeopleTab({data, upd, mode}) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+// =====================================================================
+// Books: listado de lecturas. Datos en data.books = {id: {n, code, title, author, read, sum, fmt, paper, score, topic, comments, summary}}
+// =====================================================================
+const bkDate = s => {   // 'd/m/yyyy' -> 'YYYY-MM-DD'
+  const m = String(s || '').trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : '';
+};
+const bkShow = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+function bkParse(raw) {
+  const out = [];
+  String(raw || '').replace(/\r/g, '').split('\n').forEach(line => {
+    const c = line.split('\t').map(x => x.trim());
+    if (c.length < 4 || !/^\d+$/.test(c[0]) || !c[2]) return;
+    const sc = parseInt(c[8]);
+    out.push({n: c[0], code: c[1] || '', title: c[2], author: c[3] || '', read: bkDate(c[4]),
+      sum: (c[5] || '').toUpperCase(), fmt: c[6] || '', paper: (c[7] || '').toUpperCase() === 'Y',
+      score: isNaN(sc) ? 0 : sc, topic: c[9] || '', comments: c[10] || '', summary: ''});
+  });
+  return out;
+}
+function BooksTab({data, upd}) {
+  const isMobile = useIsMobile();
+  const [q, setQ] = useState('');
+  const [topic, setTopic] = useState('');
+  const [sort, setSort] = useState({k: 'read', dir: -1});
+  const [edit, setEdit] = useState(null);     // libro en edición (con id) o nuevo (id null)
+  const [imp, setImp] = useState(null);
+  const all = Object.keys(data.books || {}).map(id => ({id, ...data.books[id]}));
+  const topics = [...new Set(all.map(b => b.topic).filter(Boolean))].sort();
+  const nq = pplNorm(q.trim());
+  const list = all.filter(b => (!topic || b.topic === topic) &&
+    (!nq || pplNorm([b.title, b.author, b.topic, b.comments, b.summary].join(' ')).indexOf(nq) >= 0))
+    .sort((a, b) => {
+      const k = sort.k;
+      let x = a[k], y = b[k];
+      if (k === 'n') { x = parseInt(a.n) || 0; y = parseInt(b.n) || 0; }
+      if (typeof x === 'string') return pplNorm(x).localeCompare(pplNorm(y), 'es') * sort.dir;
+      return ((x > y) - (x < y)) * sort.dir || (parseInt(b.n) - parseInt(a.n));
+    });
+  const rated = all.filter(b => b.score > 0);
+  const avg = rated.length ? (rated.reduce((s, b) => s + b.score, 0) / rated.length).toFixed(1) : '–';
+  const setS = k => setSort(s => s.k === k ? {k, dir: -s.dir} : {k, dir: (k === 'read' || k === 'score' || k === 'n') ? -1 : 1});
+  const arrow = k => sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
+  const save = () => {
+    if (!edit || !edit.title.trim()) return;
+    const id = edit.id || (uid() + uid());
+    const {id: _i, ...rec} = edit;
+    rec.title = rec.title.trim();
+    if (!edit.id && !rec.n) rec.n = String(1 + Math.max(0, ...all.map(b => parseInt(b.n) || 0)));
+    upd(d => { d.books = d.books || {}; d.books[id] = rec; });
+    setEdit(null);
+  };
+  const del = () => {
+    if (!edit || !edit.id || !confirm('¿Borrar este libro?')) return;
+    const id = edit.id;
+    upd(d => { delete d.books[id]; });
+    setEdit(null);
+  };
+  const preview = imp != null ? bkParse(imp) : [];
+  const doImport = () => {
+    const have = {}; all.forEach(b => { have[pplNorm(b.title) + '|' + pplNorm(b.author) + '|' + b.read] = 1; });
+    const fresh = preview.filter(b => !have[pplNorm(b.title) + '|' + pplNorm(b.author) + '|' + b.read]);
+    upd(d => { d.books = d.books || {}; fresh.forEach(b => { d.books[uid() + uid()] = b; }); });
+    alert(fresh.length + ' libros añadidos' + (preview.length - fresh.length ? ' (' + (preview.length - fresh.length) + ' ya existían)' : ''));
+    setImp(null);
+  };
+  const F = (label, el) => <div style={{marginBottom:10}}><label style={S.lbl}>{label}</label>{el}</div>;
+  const set = (k, v) => setEdit(e => ({...e, [k]: v}));
+  const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, cursor:'pointer', whiteSpace:'nowrap', borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)'};
+  const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'top'};
+  return (
+    <div>
+      <PageTitle icon="books">Books</PageTitle>
+      <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:12}}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar título, autor, tema, resumen…" style={{...S.inp, flex:1, minWidth:160, maxWidth:340}}/>
+        <select value={topic} onChange={e => setTopic(e.target.value)} style={{...S.inp, width:'auto'}}>
+          <option value="">Todos los temas</option>
+          {topics.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
+        <Btn onClick={() => setEdit({id:null, n:'', code:'', title:'', author:'', read:todayStr(), sum:'', fmt:'', paper:false, score:0, topic:'', comments:'', summary:''})} style={{fontSize:12, padding:'6px 14px'}}>+ Libro</Btn>
+        <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
+        <span style={{fontSize:12, color:'var(--muted)'}}>{list.length}/{all.length} libros · nota media {avg}</span>
+      </div>
+      {imp != null && (
+        <div style={{...S.card, marginBottom:12}}>
+          <div style={{fontSize:13, color:'var(--muted)', marginBottom:8}}>Pega aquí la tabla de OneNote (columnas: #, Code, Book, Author, Read, Summary, Format, Paper, Score, Topic, Comments).</div>
+          <textarea value={imp} onChange={e => setImp(e.target.value)} style={{...S.ta, minHeight:160}}/>
+          <div style={{display:'flex', gap:8, alignItems:'center', marginTop:8, flexWrap:'wrap'}}>
+            <Btn onClick={doImport} disabled={!preview.length}>Importar {preview.length} libros</Btn>
+            <Btn v="sec" onClick={() => setImp(null)}>Cancelar</Btn>
+            <span style={{fontSize:12, color:'var(--muted)'}}>{preview.length ? 'Primero: ' + preview[0].title : ''}</span>
+          </div>
+        </div>
+      )}
+      {!all.length && imp == null && <div style={{...S.card, color:'var(--muted)', fontSize:13}}>Aún no hay libros. Pulsa "Importar" o "+ Libro".</div>}
+      {all.length > 0 && !isMobile && (
+        <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'72vh'}}>
+          <table style={{width:'100%', borderCollapse:'collapse'}}>
+            <thead><tr>
+              <th style={th} onClick={() => setS('n')}>#{arrow('n')}</th>
+              <th style={th} onClick={() => setS('title')}>Libro{arrow('title')}</th>
+              <th style={th} onClick={() => setS('author')}>Autor{arrow('author')}</th>
+              <th style={th} onClick={() => setS('read')}>Leído{arrow('read')}</th>
+              <th style={th} onClick={() => setS('score')}>Nota{arrow('score')}</th>
+              <th style={th} onClick={() => setS('topic')}>Tema{arrow('topic')}</th>
+              <th style={th} onClick={() => setS('fmt')}>Formato{arrow('fmt')}</th>
+              <th style={th}>Papel</th>
+              <th style={th} onClick={() => setS('sum')}>Resumen{arrow('sum')}</th>
+              <th style={th}>Comentarios</th>
+            </tr></thead>
+            <tbody>
+              {list.map(b => (
+                <tr key={b.id} onClick={() => setEdit({...b})} style={{cursor:'pointer'}}>
+                  <td style={{...td, color:'var(--muted)'}}>{b.n}</td>
+                  <td style={{...td, fontWeight:600}}>{b.title}</td>
+                  <td style={td}>{b.author}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{bkShow(b.read)}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{b.score ? b.score + ' ★' : ''}</td>
+                  <td style={td}>{b.topic}</td>
+                  <td style={td}>{b.fmt}</td>
+                  <td style={td}>{b.paper ? '✓' : ''}</td>
+                  <td style={td}>{b.summary ? '● ' : ''}{b.sum}</td>
+                  <td style={{...td, color:'var(--muted)'}}>{b.comments}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {all.length > 0 && isMobile && (
+        <div>
+          {list.map(b => (
+            <div key={b.id} onClick={() => setEdit({...b})} style={{...S.card, padding:'12px 14px', marginBottom:8}}>
+              <div style={{fontWeight:600, fontSize:14, color:'var(--text)'}}>{b.title}</div>
+              <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{b.author}</div>
+              <div style={{fontSize:12, color:'var(--muted)', marginTop:4}}>{[bkShow(b.read), b.score ? b.score + ' ★' : '', b.topic].filter(Boolean).join(' · ')}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {edit && (
+        <div onClick={() => setEdit(null)} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:50, display:'flex', alignItems: isMobile ? 'stretch' : 'center', justifyContent:'center', padding: isMobile ? 0 : 20}}>
+          <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', padding:20, width:'100%', maxWidth:620, maxHeight: isMobile ? '100%' : '90vh', overflowY:'auto'}}>
+            <h3 style={{margin:'0 0 12px', fontSize:16, color:'var(--text)'}}>{edit.id ? 'Editar libro' : 'Nuevo libro'}</h3>
+            {F('Libro', <input value={edit.title} onChange={e => set('title', e.target.value)} style={S.inp} autoFocus={!edit.id}/>)}
+            {F('Autor', <input value={edit.author} onChange={e => set('author', e.target.value)} style={S.inp}/>)}
+            <div style={S.g2}>
+              {F('Leído', <input type="date" value={edit.read} onChange={e => set('read', e.target.value)} style={S.inp}/>)}
+              {F('Nota (1-5)', <select value={edit.score} onChange={e => set('score', parseInt(e.target.value))} style={S.inp}>
+                <option value={0}>–</option>{[1,2,3,4,5].map(n => <option key={n} value={n}>{n}</option>)}</select>)}
+              {F('Tema', <input list="bk-topics" value={edit.topic} onChange={e => set('topic', e.target.value)} style={S.inp}/>)}
+              {F('Formato', <input value={edit.fmt} onChange={e => set('fmt', e.target.value)} style={S.inp}/>)}
+              {F('Resumen (estado)', <select value={edit.sum} onChange={e => set('sum', e.target.value)} style={S.inp}>
+                <option value="">–</option><option value="Y">Y</option><option value="N">N</option><option value="TBD">TBD</option></select>)}
+              {F('Papel', <select value={edit.paper ? 'Y' : 'N'} onChange={e => set('paper', e.target.value === 'Y')} style={S.inp}><option value="N">No</option><option value="Y">Sí</option></select>)}
+            </div>
+            <datalist id="bk-topics">{topics.map(t => <option key={t} value={t}/>)}</datalist>
+            {F('Comentarios', <input value={edit.comments} onChange={e => set('comments', e.target.value)} style={S.inp}/>)}
+            {F('Miniresumen', <textarea value={edit.summary} onChange={e => set('summary', e.target.value)} style={{...S.ta, minHeight:140}} placeholder="Texto del resumen…"/>)}
+            <div style={{display:'flex', gap:8, justifyContent:'space-between', marginTop:6}}>
+              <div style={{display:'flex', gap:8}}><Btn onClick={save}>Guardar</Btn><Btn v="sec" onClick={() => setEdit(null)}>Cancelar</Btn></div>
+              {edit.id && <Btn v="sec" onClick={del}>Borrar</Btn>}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
