@@ -7918,6 +7918,20 @@ function DrinksTab({data, upd, go}) {
         ].forEach(r => { if (!Object.keys(d.drinks).some(id => pplNorm(d.drinks[id].name || '') === pplNorm(r.name) && String(d.drinks[id].year || '') === r.year)) d.drinks[uid() + uid()] = r; });
       });
     }
+    if (!(data.seedDone || {}).drinks202612k && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612k) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612k = 1;
+        Object.keys(d.drinks || {}).forEach(id => {
+          const x = d.drinks[id];
+          if (pplNorm(x.name || '') === 'lavia' && String(x.year || '') === '2010') {
+            if (!x.photo || String(x.photo).indexOf('vinosbarcelona') >= 0) x.photo = 'https://www.bodeboca.com/sites/default/files/wines/2021-07/bot-lavia-2017.jpg';
+            if (!x.url || String(x.url).indexOf('vinosbarcelona') >= 0) x.url = 'https://www.bodeboca.com/vino/lavia-2010';
+            if (/Peñín 93/.test(x.notes || '')) x.notes = 'Monastrell y Syrah, muy buen valor según Wine Advocate. Foto de la añada 2017. Precio aproximado (Bodeboca 2017: 11,5 €).';
+          }
+        });
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
