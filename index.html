@@ -276,6 +276,7 @@
     to{opacity:1; transform:translateY(0);}
   }
   .inline-form-anim{animation: slideIn .18s ease-out;}
+.rich ul,.rich ol{padding-left:26px;margin:6px 0}.rich li{margin:2px 0}.rich h3{font-size:16px;font-weight:700;margin:14px 0 4px}.rich p{margin:6px 0}
 </style>
 <script>
   // Anti-flash: apply saved theme before React mounts.
@@ -6346,13 +6347,15 @@ function PeopleTab({data, upd, mode}) {
 }
 
 // =====================================================================
-// Books: listado de lecturas. Datos en data.books = {id: {n, code, title, author, read, sum, fmt, paper, score, topic, comments, summary}}
+// Books: listado de lecturas. Datos en data.books = {id: {n, code, title, author, read, sum, fmt, paper, score, topic, comments, summary (HTML), cover (URL)}}
 // =====================================================================
 const bkDate = s => {   // 'd/m/yyyy' -> 'YYYY-MM-DD'
   const m = String(s || '').trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
   return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : '';
 };
 const bkShow = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : '';
+const bkText = h => String(h || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+const bkCover = b => (b.cover && b.cover !== 'none') ? b.cover : '';
 function bkParse(raw) {
   const out = [];
   String(raw || '').replace(/\r/g, '').split('\n').forEach(line => {
@@ -6365,18 +6368,187 @@ function bkParse(raw) {
   });
   return out;
 }
+// Editor de texto con formato: limpieza del HTML pegado (conserva negrita, cursiva, subrayado, listas, títulos)
+const rtEsc = s => String(s).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+const rtFromPlain = t => rtEsc(t).replace(/\n/g, '<br>');
+function rtClean(html) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const walk = n => {
+    if (n.nodeType === 3) return rtEsc(n.nodeValue.replace(/ /g, ' '));
+    if (n.nodeType !== 1) return '';
+    const tag = n.tagName.toLowerCase();
+    if (['script', 'style', 'head', 'meta', 'link', 'title', 'img'].indexOf(tag) >= 0) return '';
+    let out = Array.from(n.childNodes).map(walk).join('');
+    const st = (n.getAttribute('style') || '').toLowerCase();
+    const isB = tag === 'b' || tag === 'strong', isI = tag === 'i' || tag === 'em', isU = tag === 'u';
+    if (!isB && /font-weight:\s*(bold|[6-9]00)/.test(st) && out.trim()) out = '<b>' + out + '</b>';
+    if (!isI && /font-style:\s*italic/.test(st) && out.trim()) out = '<i>' + out + '</i>';
+    if (!isU && /text-decoration[^;]*underline/.test(st) && out.trim()) out = '<u>' + out + '</u>';
+    if (isB) return out.trim() ? '<b>' + out + '</b>' : out;
+    if (isI) return out.trim() ? '<i>' + out + '</i>' : out;
+    if (isU) return out.trim() ? '<u>' + out + '</u>' : out;
+    if (tag === 'ul' || tag === 'ol') return '<' + tag + '>' + out + '</' + tag + '>';
+    if (tag === 'li') return '<li>' + out.replace(/<\/?p>/g, '') + '</li>';
+    if (tag === 'br') return '<br>';
+    if (/^h[1-6]$/.test(tag)) return out.trim() ? '<h3>' + out.replace(/<\/?p>/g, '') + '</h3>' : '';
+    if (tag === 'p' || tag === 'div' || tag === 'tr') return (bkText(out) || /<br>/.test(out)) ? '<p>' + out + '</p>' : '';
+    if (tag === 'td' || tag === 'th') return out + ' ';
+    return out;
+  };
+  return walk(doc.body).replace(/<p>\s*<\/p>/g, '');
+}
+async function bkFindCover(title, author) {
+  const enc = encodeURIComponent;
+  try {
+    const r = await fetch('https://www.googleapis.com/books/v1/volumes?q=intitle:' + enc(title) + (author ? '+inauthor:' + enc(author) : '') + '&maxResults=3&printType=books&fields=items(volumeInfo(imageLinks))');
+    if (r.ok) {
+      const j = await r.json();
+      const it = (j.items || []).find(x => x.volumeInfo && x.volumeInfo.imageLinks && (x.volumeInfo.imageLinks.thumbnail || x.volumeInfo.imageLinks.smallThumbnail));
+      if (it) return (it.volumeInfo.imageLinks.thumbnail || it.volumeInfo.imageLinks.smallThumbnail).replace(/^http:/, 'https:');
+    }
+  } catch (e) {}
+  try {
+    const r = await fetch('https://openlibrary.org/search.json?title=' + enc(title) + (author ? '&author=' + enc(author) : '') + '&limit=1&fields=cover_i');
+    if (r.ok) {
+      const j = await r.json();
+      const c = j.docs && j.docs[0] && j.docs[0].cover_i;
+      if (c) return 'https://covers.openlibrary.org/b/id/' + c + '-M.jpg';
+    }
+  } catch (e) {}
+  return '';
+}
+function CoverImg({url, w, h}) {
+  const [bad, setBad] = useState(false);
+  if (!url || bad) return <div style={{width:w, height:h, background:'var(--surface-alt)', borderRadius:3, flexShrink:0}}/>;
+  return <img src={url} loading="lazy" onError={() => setBad(true)} style={{width:w, height:h, objectFit:'cover', borderRadius:3, flexShrink:0, display:'block'}}/>;
+}
+function BookModal({book, topics, upd, onClose}) {
+  const isMobile = useIsMobile();
+  const [f, setF] = useState(book);
+  const [open, setOpen] = useState(!book.id);
+  const [busyCov, setBusyCov] = useState(false);
+  const edRef = useRef(null), timer = useRef(null), idRef = useRef(book.id), sumRef = useRef(book.summary || '');
+  const commit = () => {
+    const id = idRef.current;
+    if (id) upd(d => { if (d.books && d.books[id]) d.books[id].summary = sumRef.current; });
+  };
+  useEffect(() => {
+    const v = sumRef.current;
+    if (edRef.current) edRef.current.innerHTML = /<[a-z]/i.test(v) ? v : rtFromPlain(v);
+    return () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; commit(); } };
+  }, []);
+  const onInput = () => {
+    sumRef.current = rtClean(edRef.current.innerHTML);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => { timer.current = null; commit(); }, 700);
+  };
+  const cmd = (c, v) => { if (edRef.current) edRef.current.focus(); document.execCommand(c, false, v || null); onInput(); };
+  const onPaste = e => {
+    e.preventDefault();
+    const h = e.clipboardData.getData('text/html'), t = e.clipboardData.getData('text/plain');
+    document.execCommand('insertHTML', false, h ? rtClean(h) : rtFromPlain(t));
+    onInput();
+  };
+  const set = (k, v) => setF(x => ({...x, [k]: v}));
+  const saveData = () => {
+    if (!f.title.trim()) return;
+    const id = idRef.current || (uid() + uid());
+    const rec = {...f, title: f.title.trim(), summary: sumRef.current};
+    delete rec.id;
+    if (!idRef.current && !rec.n) rec.n = String(Date.now() % 100000);
+    upd(d => { d.books = d.books || {}; d.books[id] = rec; });
+    idRef.current = id; setF({...rec, id}); setOpen(false);
+  };
+  const del = () => {
+    if (!idRef.current || !confirm('¿Borrar este libro?')) return;
+    const id = idRef.current;
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    upd(d => { delete d.books[id]; });
+    onClose();
+  };
+  const findCover = async () => {
+    setBusyCov(true);
+    const u = await bkFindCover(f.title, f.author);
+    setBusyCov(false);
+    if (!u) { alert('No he encontrado portada. Puedes pegar una URL de imagen a mano.'); return; }
+    set('cover', u);
+    if (idRef.current) upd(d => { if (d.books && d.books[idRef.current]) d.books[idRef.current].cover = u; });
+  };
+  const L = (label, el) => <div style={{marginBottom:8}}><label style={S.lbl}>{label}</label>{el}</div>;
+  const tb = {border:'1px solid var(--border)', background:'var(--surface)', borderRadius:4, padding:'4px 10px', fontSize:13, cursor:'pointer', color:'var(--text)', minWidth:32};
+  const meta = [f.author, f.score ? f.score + ' ★' : '', bkShow(f.read), f.topic].filter(Boolean).join(' · ');
+  return (
+    <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:50, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 0 : 16}}>
+      <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:1000, height: isMobile ? '100%' : '92vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
+        <div style={{display:'flex', gap:12, alignItems:'center', padding:'14px 18px', borderBottom:'1px solid var(--border)'}}>
+          <CoverImg url={bkCover(f)} w={44} h={62}/>
+          <div style={{flex:1, minWidth:0}}>
+            <div style={{fontSize:17, fontWeight:600, color:'var(--text)'}}>{f.title || 'Nuevo libro'}</div>
+            <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{meta}</div>
+          </div>
+          <div onClick={onClose} style={{cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>✕</div>
+        </div>
+        <div style={{borderBottom:'1px solid var(--border)'}}>
+          <div onClick={() => setOpen(o => !o)} style={{padding:'9px 18px', cursor:'pointer', fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, userSelect:'none'}}>
+            {open ? '▾' : '▸'} Datos del libro
+          </div>
+          {open && (
+            <div style={{padding:'4px 18px 14px', maxHeight: isMobile ? '55vh' : '45vh', overflowY:'auto'}}>
+              {L('Libro', <input value={f.title} onChange={e => set('title', e.target.value)} style={S.inp} autoFocus={!f.id}/>)}
+              {L('Autor', <input value={f.author} onChange={e => set('author', e.target.value)} style={S.inp}/>)}
+              <div style={{display:'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : '1fr 1fr 1fr 1fr', gap:10}}>
+                {L('Leído', <input type="date" value={f.read} onChange={e => set('read', e.target.value)} style={S.inp}/>)}
+                {L('Nota (1-5)', <select value={f.score} onChange={e => set('score', parseInt(e.target.value))} style={S.inp}><option value={0}>–</option>{[1,2,3,4,5].map(n => <option key={n} value={n}>{n}</option>)}</select>)}
+                {L('Tema', <input list="bk-topics" value={f.topic} onChange={e => set('topic', e.target.value)} style={S.inp}/>)}
+                {L('Formato', <input value={f.fmt} onChange={e => set('fmt', e.target.value)} style={S.inp}/>)}
+                {L('Papel', <select value={f.paper ? 'Y' : 'N'} onChange={e => set('paper', e.target.value === 'Y')} style={S.inp}><option value="N">No</option><option value="Y">Sí</option></select>)}
+              </div>
+              <datalist id="bk-topics">{topics.map(t => <option key={t} value={t}/>)}</datalist>
+              {L('Comentarios', <input value={f.comments} onChange={e => set('comments', e.target.value)} style={S.inp}/>)}
+              {L('Portada (URL de imagen)', (
+                <div style={{display:'flex', gap:8}}>
+                  <input value={f.cover && f.cover !== 'none' ? f.cover : ''} onChange={e => set('cover', e.target.value)} style={{...S.inp, flex:1}} placeholder="https://…"/>
+                  <Btn v="sec" onClick={findCover} disabled={busyCov} style={{fontSize:12, padding:'6px 12px'}}>{busyCov ? 'Buscando…' : 'Buscar'}</Btn>
+                </div>))}
+              <div style={{display:'flex', gap:8, justifyContent:'space-between', marginTop:6}}>
+                <Btn onClick={saveData}>Guardar datos</Btn>
+                {f.id && <Btn v="sec" onClick={del}>Borrar libro</Btn>}
+              </div>
+            </div>
+          )}
+        </div>
+        <div style={{display:'flex', flexDirection:'column', flex:1, minHeight:0, padding:'10px 18px 14px'}}>
+          <div style={{display:'flex', gap:6, alignItems:'center', flexWrap:'wrap', marginBottom:8}}>
+            <span style={{fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, marginRight:8}}>Resumen</span>
+            <button style={{...tb, fontWeight:700}} onMouseDown={e => { e.preventDefault(); cmd('bold'); }}>B</button>
+            <button style={{...tb, fontStyle:'italic'}} onMouseDown={e => { e.preventDefault(); cmd('italic'); }}>I</button>
+            <button style={{...tb, textDecoration:'underline'}} onMouseDown={e => { e.preventDefault(); cmd('underline'); }}>U</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('insertUnorderedList'); }}>• Lista</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('insertOrderedList'); }}>1. Lista</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h3'); }}>Título</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'p'); }}>Texto</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('removeFormat'); }}>Limpiar</button>
+          </div>
+          <div ref={edRef} className="rich" contentEditable suppressContentEditableWarning onInput={onInput} onPaste={onPaste}
+            style={{flex:1, minHeight:200, overflowY:'auto', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', outline:'none', background:'var(--surface)'}}/>
+        </div>
+      </div>
+    </div>
+  );
+}
 function BooksTab({data, upd}) {
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
   const [topic, setTopic] = useState('');
   const [sort, setSort] = useState({k: 'read', dir: -1});
-  const [edit, setEdit] = useState(null);     // libro en edición (con id) o nuevo (id null)
+  const [edit, setEdit] = useState(null);
   const [imp, setImp] = useState(null);
+  const [cov, setCov] = useState(null);       // progreso de búsqueda de portadas {i, n}
   const all = Object.keys(data.books || {}).map(id => ({id, ...data.books[id]}));
   const topics = [...new Set(all.map(b => b.topic).filter(Boolean))].sort();
   const nq = pplNorm(q.trim());
   const list = all.filter(b => (!topic || b.topic === topic) &&
-    (!nq || pplNorm([b.title, b.author, b.topic, b.comments, b.summary].join(' ')).indexOf(nq) >= 0))
+    (!nq || pplNorm([b.title, b.author, b.topic, b.comments, bkText(b.summary)].join(' ')).indexOf(nq) >= 0))
     .sort((a, b) => {
       const k = sort.k;
       let x = a[k], y = b[k];
@@ -6384,25 +6556,10 @@ function BooksTab({data, upd}) {
       if (typeof x === 'string') return pplNorm(x).localeCompare(pplNorm(y), 'es') * sort.dir;
       return ((x > y) - (x < y)) * sort.dir || (parseInt(b.n) - parseInt(a.n));
     });
-  const rated = all.filter(b => b.score > 0);
+  const rated = list.filter(b => b.score > 0);
   const avg = rated.length ? (rated.reduce((s, b) => s + b.score, 0) / rated.length).toFixed(1) : '–';
   const setS = k => setSort(s => s.k === k ? {k, dir: -s.dir} : {k, dir: (k === 'read' || k === 'score' || k === 'n') ? -1 : 1});
   const arrow = k => sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
-  const save = () => {
-    if (!edit || !edit.title.trim()) return;
-    const id = edit.id || (uid() + uid());
-    const {id: _i, ...rec} = edit;
-    rec.title = rec.title.trim();
-    if (!edit.id && !rec.n) rec.n = String(1 + Math.max(0, ...all.map(b => parseInt(b.n) || 0)));
-    upd(d => { d.books = d.books || {}; d.books[id] = rec; });
-    setEdit(null);
-  };
-  const del = () => {
-    if (!edit || !edit.id || !confirm('¿Borrar este libro?')) return;
-    const id = edit.id;
-    upd(d => { delete d.books[id]; });
-    setEdit(null);
-  };
   const preview = imp != null ? bkParse(imp) : [];
   const doImport = () => {
     const have = {}; all.forEach(b => { have[pplNorm(b.title) + '|' + pplNorm(b.author) + '|' + b.read] = 1; });
@@ -6411,10 +6568,23 @@ function BooksTab({data, upd}) {
     alert(fresh.length + ' libros añadidos' + (preview.length - fresh.length ? ' (' + (preview.length - fresh.length) + ' ya existían)' : ''));
     setImp(null);
   };
-  const F = (label, el) => <div style={{marginBottom:10}}><label style={S.lbl}>{label}</label>{el}</div>;
-  const set = (k, v) => setEdit(e => ({...e, [k]: v}));
+  const findCovers = async () => {
+    const todo = all.filter(b => b.cover === undefined);
+    if (!todo.length) { alert('Todos los libros ya tienen portada (o se buscó sin éxito).'); return; }
+    if (!confirm('Buscar portada para ' + todo.length + ' libros (Google Books / Open Library). Tarda un par de minutos. ¿Seguir?')) return;
+    let batch = {};
+    const flush = () => { const bt = batch; batch = {}; if (Object.keys(bt).length) upd(d => { Object.keys(bt).forEach(id => { if (d.books && d.books[id]) d.books[id].cover = bt[id]; }); }); };
+    for (let i = 0; i < todo.length; i++) {
+      setCov({i: i + 1, n: todo.length});
+      const u = await bkFindCover(todo[i].title, todo[i].author);
+      batch[todo[i].id] = u || 'none';
+      if (Object.keys(batch).length >= 10) flush();
+      await new Promise(r => setTimeout(r, 250));
+    }
+    flush(); setCov(null);
+  };
   const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, cursor:'pointer', whiteSpace:'nowrap', borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)'};
-  const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'top'};
+  const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'middle'};
   return (
     <div>
       <PageTitle icon="books">Books</PageTitle>
@@ -6426,7 +6596,8 @@ function BooksTab({data, upd}) {
         </select>
         <Btn onClick={() => setEdit({id:null, n:'', code:'', title:'', author:'', read:todayStr(), sum:'', fmt:'', paper:false, score:0, topic:'', comments:'', summary:''})} style={{fontSize:12, padding:'6px 14px'}}>+ Libro</Btn>
         <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
-        <span style={{fontSize:12, color:'var(--muted)'}}>{list.length}/{all.length} libros · nota media {avg}</span>
+        {!isMobile && <Btn v="sec" onClick={findCovers} disabled={!!cov} style={{fontSize:12, padding:'6px 14px'}}>{cov ? 'Portadas ' + cov.i + '/' + cov.n : 'Buscar portadas'}</Btn>}
+        <span style={{fontSize:12, color:'var(--muted)'}}>{list.length}/{all.length} libros · nota media {avg}{topic || nq ? ' (selección)' : ''}</span>
       </div>
       {imp != null && (
         <div style={{...S.card, marginBottom:12}}>
@@ -6444,30 +6615,24 @@ function BooksTab({data, upd}) {
         <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'72vh'}}>
           <table style={{width:'100%', borderCollapse:'collapse'}}>
             <thead><tr>
+              <th style={{...th, cursor:'default'}}></th>
               <th style={th} onClick={() => setS('n')}>#{arrow('n')}</th>
               <th style={th} onClick={() => setS('title')}>Libro{arrow('title')}</th>
               <th style={th} onClick={() => setS('author')}>Autor{arrow('author')}</th>
               <th style={th} onClick={() => setS('read')}>Leído{arrow('read')}</th>
               <th style={th} onClick={() => setS('score')}>Nota{arrow('score')}</th>
               <th style={th} onClick={() => setS('topic')}>Tema{arrow('topic')}</th>
-              <th style={th} onClick={() => setS('fmt')}>Formato{arrow('fmt')}</th>
-              <th style={th}>Papel</th>
-              <th style={th} onClick={() => setS('sum')}>Resumen{arrow('sum')}</th>
-              <th style={th}>Comentarios</th>
             </tr></thead>
             <tbody>
               {list.map(b => (
                 <tr key={b.id} onClick={() => setEdit({...b})} style={{cursor:'pointer'}}>
+                  <td style={{...td, padding:'4px 6px 4px 10px'}}><CoverImg url={bkCover(b)} w={28} h={40}/></td>
                   <td style={{...td, color:'var(--muted)'}}>{b.n}</td>
-                  <td style={{...td, fontWeight:600}}>{b.title}</td>
+                  <td style={{...td, fontWeight:600}}>{b.title}{bkText(b.summary) ? <span style={{color:'var(--brand)', fontWeight:400}}> ●</span> : null}</td>
                   <td style={td}>{b.author}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{bkShow(b.read)}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{b.score ? b.score + ' ★' : ''}</td>
                   <td style={td}>{b.topic}</td>
-                  <td style={td}>{b.fmt}</td>
-                  <td style={td}>{b.paper ? '✓' : ''}</td>
-                  <td style={td}>{b.summary ? '● ' : ''}{b.sum}</td>
-                  <td style={{...td, color:'var(--muted)'}}>{b.comments}</td>
                 </tr>
               ))}
             </tbody>
@@ -6477,40 +6642,18 @@ function BooksTab({data, upd}) {
       {all.length > 0 && isMobile && (
         <div>
           {list.map(b => (
-            <div key={b.id} onClick={() => setEdit({...b})} style={{...S.card, padding:'12px 14px', marginBottom:8}}>
-              <div style={{fontWeight:600, fontSize:14, color:'var(--text)'}}>{b.title}</div>
-              <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{b.author}</div>
-              <div style={{fontSize:12, color:'var(--muted)', marginTop:4}}>{[bkShow(b.read), b.score ? b.score + ' ★' : '', b.topic].filter(Boolean).join(' · ')}</div>
+            <div key={b.id} onClick={() => setEdit({...b})} style={{...S.card, padding:'10px 12px', marginBottom:8, display:'flex', gap:10, alignItems:'center'}}>
+              <CoverImg url={bkCover(b)} w={38} h={54}/>
+              <div style={{minWidth:0}}>
+                <div style={{fontWeight:600, fontSize:14, color:'var(--text)'}}>{bkText(b.summary) ? '● ' : ''}{b.title}</div>
+                <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{b.author}</div>
+                <div style={{fontSize:12, color:'var(--muted)', marginTop:3}}>{[bkShow(b.read), b.score ? b.score + ' ★' : '', b.topic].filter(Boolean).join(' · ')}</div>
+              </div>
             </div>
           ))}
         </div>
       )}
-      {edit && (
-        <div onClick={() => setEdit(null)} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:50, display:'flex', alignItems: isMobile ? 'stretch' : 'center', justifyContent:'center', padding: isMobile ? 0 : 20}}>
-          <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', padding:20, width:'100%', maxWidth:620, maxHeight: isMobile ? '100%' : '90vh', overflowY:'auto'}}>
-            <h3 style={{margin:'0 0 12px', fontSize:16, color:'var(--text)'}}>{edit.id ? 'Editar libro' : 'Nuevo libro'}</h3>
-            {F('Libro', <input value={edit.title} onChange={e => set('title', e.target.value)} style={S.inp} autoFocus={!edit.id}/>)}
-            {F('Autor', <input value={edit.author} onChange={e => set('author', e.target.value)} style={S.inp}/>)}
-            <div style={S.g2}>
-              {F('Leído', <input type="date" value={edit.read} onChange={e => set('read', e.target.value)} style={S.inp}/>)}
-              {F('Nota (1-5)', <select value={edit.score} onChange={e => set('score', parseInt(e.target.value))} style={S.inp}>
-                <option value={0}>–</option>{[1,2,3,4,5].map(n => <option key={n} value={n}>{n}</option>)}</select>)}
-              {F('Tema', <input list="bk-topics" value={edit.topic} onChange={e => set('topic', e.target.value)} style={S.inp}/>)}
-              {F('Formato', <input value={edit.fmt} onChange={e => set('fmt', e.target.value)} style={S.inp}/>)}
-              {F('Resumen (estado)', <select value={edit.sum} onChange={e => set('sum', e.target.value)} style={S.inp}>
-                <option value="">–</option><option value="Y">Y</option><option value="N">N</option><option value="TBD">TBD</option></select>)}
-              {F('Papel', <select value={edit.paper ? 'Y' : 'N'} onChange={e => set('paper', e.target.value === 'Y')} style={S.inp}><option value="N">No</option><option value="Y">Sí</option></select>)}
-            </div>
-            <datalist id="bk-topics">{topics.map(t => <option key={t} value={t}/>)}</datalist>
-            {F('Comentarios', <input value={edit.comments} onChange={e => set('comments', e.target.value)} style={S.inp}/>)}
-            {F('Miniresumen', <textarea value={edit.summary} onChange={e => set('summary', e.target.value)} style={{...S.ta, minHeight:140}} placeholder="Texto del resumen…"/>)}
-            <div style={{display:'flex', gap:8, justifyContent:'space-between', marginTop:6}}>
-              <div style={{display:'flex', gap:8}}><Btn onClick={save}>Guardar</Btn><Btn v="sec" onClick={() => setEdit(null)}>Cancelar</Btn></div>
-              {edit.id && <Btn v="sec" onClick={del}>Borrar</Btn>}
-            </div>
-          </div>
-        </div>
-      )}
+      {edit && <BookModal key={edit.id || 'new'} book={edit} topics={topics} upd={upd} onClose={() => setEdit(null)}/>}
     </div>
   );
 }
