@@ -6555,7 +6555,7 @@ function BookModal({book, topics, upd, onClose, nextN}) {
   const [open, setOpen] = useState(!book.id);
   const [busyCov, setBusyCov] = useState(false);
   const [zoom, setZoom] = useState(false);
-  const edRef = useRef(null), timer = useRef(null), idRef = useRef(book.id), sumRef = useRef(book.summary || '');
+  const origRef = useRef(''), edRef = useRef(null), timer = useRef(null), idRef = useRef(book.id), sumRef = useRef(book.summary || '');
   const commit = () => {
     const id = idRef.current;
     if (id) upd(d => { if (d.books && d.books[id]) d.books[id].summary = sumRef.current; });
@@ -6624,6 +6624,15 @@ function BookModal({book, topics, upd, onClose, nextN}) {
     set('cover', u);
     if (idRef.current) upd(d => { if (d.books && d.books[idRef.current]) d.books[idRef.current].cover = u; });
   };
+  const startEdit = () => { origRef.current = sumRef.current; setEditing(true); };
+  const saveEdit = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } commit(); setEditing(false); };
+  const cancelEdit = () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    sumRef.current = origRef.current;
+    const v = String(origRef.current || '');
+    if (edRef.current) edRef.current.innerHTML = /<[a-z]/i.test(v) ? v : rtFromPlain(v);
+    commit(); setEditing(false);
+  };
   const L = (label, el) => <div style={{marginBottom:6, minWidth:0}}><label style={S.lbl}>{label}</label>{el}</div>;
   const tb = {border:'1px solid var(--border)', background:'var(--surface)', borderRadius:4, padding:'4px 7px', fontSize:12.5, cursor:'pointer', color:'var(--text)', minWidth:26, whiteSpace:'nowrap', flexShrink:0};
   const meta = [f.author, f.score ? f.score + ' ★' : '', bkShow(f.read), f.topic].filter(Boolean).join(' · ');
@@ -6677,10 +6686,16 @@ function BookModal({book, topics, upd, onClose, nextN}) {
           </div>
         )}
         <div style={{display:'flex', flexDirection:'column', flex:1, minHeight:0, padding:'10px 18px 14px'}}>
-          <div style={{display:'flex', gap:4, alignItems:'center', flexWrap:'nowrap', overflowX:'auto', marginBottom:8}}>
+          <div style={{display:'flex', gap:8, alignItems:'center', marginBottom:8}}>
             <span style={{fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, marginRight:4, flexShrink:0}}>Resumen</span>
-            {!editing && <button style={{...tb, color:'var(--brand)', fontWeight:600}} onClick={() => setEditing(true)}>✎ Editar</button>}
-            {editing && <>
+            <div style={{marginLeft:'auto', display:'flex', gap:6}}>
+              {!editing ? <Btn v="sec" onClick={startEdit} style={{fontSize:12, padding:'6px 12px'}}>Editar</Btn> : <>
+                <Btn onClick={saveEdit} style={{fontSize:12, padding:'6px 12px'}}>Guardar</Btn>
+                <Btn v="sec" onClick={cancelEdit} style={{fontSize:12, padding:'6px 12px'}}>Cancelar</Btn>
+              </>}
+            </div>
+          </div>
+          {editing && <div style={{display:'flex', gap:4, alignItems:'center', flexWrap:'nowrap', overflowX:'auto', marginBottom:8}}>
             <button style={{...tb, fontWeight:700}} onMouseDown={e => { e.preventDefault(); cmd('bold'); }}>B</button>
             <button style={{...tb, fontStyle:'italic'}} onMouseDown={e => { e.preventDefault(); cmd('italic'); }}>I</button>
             <button style={{...tb, textDecoration:'underline'}} onMouseDown={e => { e.preventDefault(); cmd('underline'); }}>U</button>
@@ -6694,9 +6709,7 @@ function BookModal({book, topics, upd, onClose, nextN}) {
             <button style={tb} title="Reducir sangría" onMouseDown={e => { e.preventDefault(); cmd('outdent'); }}>←</button>
             <button style={tb} title="Aumentar sangría" onMouseDown={e => { e.preventDefault(); cmd('indent'); }}>→</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('removeFormat'); }}>Limpiar</button>
-            <button style={{...tb, color:'var(--brand)', fontWeight:600, marginLeft:'auto'}} onMouseDown={e => { e.preventDefault(); if (timer.current) { clearTimeout(timer.current); timer.current = null; commit(); } setEditing(false); }}>✓ Listo</button>
-            </>}
-          </div>
+          </div>}
           <div ref={edRef} className="rich" contentEditable={editing} suppressContentEditableWarning onInput={onInput} onPaste={onPaste}
             style={{flex:1, minHeight:200, minWidth:0, maxWidth:'100%', overflowY:'auto', overflowX:'hidden', touchAction:'pan-y', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', outline:'none', background:'var(--surface)'}}/>
         </div>
@@ -7477,7 +7490,7 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
   const [editing, setEditing] = useState(!item.id);
   const [open, setOpen] = useState(!item.id);
   const [pq, setPq] = useState('');
-  const edRef = useRef(null), timer = useRef(null), idRef = useRef(item.id), sumRef = useRef(item.summary || '');
+  const origRef = useRef(''), edRef = useRef(null), timer = useRef(null), idRef = useRef(item.id), sumRef = useRef(item.summary || '');
   const commit = () => {
     const id = idRef.current;
     if (id) upd(d => { if (d.meetings && d.meetings[id]) d.meetings[id].summary = sumRef.current; });
@@ -7550,6 +7563,15 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
     upd(d => { if (d.meetings) delete d.meetings[id]; });
     onClose();
   };
+  const startEdit = () => { origRef.current = sumRef.current; setEditing(true); };
+  const saveEdit = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } commit(); setEditing(false); };
+  const cancelEdit = () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    sumRef.current = origRef.current;
+    const v = String(origRef.current || '');
+    if (edRef.current) edRef.current.innerHTML = /<[a-z]/i.test(v) ? v : rtFromPlain(v);
+    commit(); setEditing(false);
+  };
   const L = (label, el) => <div style={{marginBottom:6, minWidth:0}}><label style={S.lbl}>{label}</label>{el}</div>;
   const tb = {border:'1px solid var(--border)', background:'var(--surface)', borderRadius:4, padding:'4px 7px', fontSize:12.5, cursor:'pointer', color:'var(--text)', minWidth:26, whiteSpace:'nowrap', flexShrink:0};
   const chip = (key, label, bg, onX) => <span key={key} style={{display:'inline-flex', alignItems:'center', gap:4, background:bg, color:'var(--text)', borderRadius:12, padding:'2px 8px', fontSize:12, marginRight:6, marginBottom:4}}>{label}<span onClick={onX} style={{cursor:'pointer', color:'var(--muted)', fontSize:14, lineHeight:1}}>×</span></span>;
@@ -7599,10 +7621,16 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
           )}
         </div>
         <div style={{display:'flex', flexDirection:'column', flex:1, minHeight:0, padding:'10px 18px 14px'}}>
-          <div style={{display:'flex', gap:4, alignItems:'center', flexWrap:'nowrap', overflowX:'auto', marginBottom:8}}>
+          <div style={{display:'flex', gap:8, alignItems:'center', marginBottom:8}}>
             <span style={{fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, marginRight:4, flexShrink:0}}>Resumen</span>
-            {!editing && <button style={{...tb, color:'var(--brand)', fontWeight:600}} onClick={() => setEditing(true)}>✎ Editar</button>}
-            {editing && <>
+            <div style={{marginLeft:'auto', display:'flex', gap:6}}>
+              {!editing ? <Btn v="sec" onClick={startEdit} style={{fontSize:12, padding:'6px 12px'}}>Editar</Btn> : <>
+                <Btn onClick={saveEdit} style={{fontSize:12, padding:'6px 12px'}}>Guardar</Btn>
+                <Btn v="sec" onClick={cancelEdit} style={{fontSize:12, padding:'6px 12px'}}>Cancelar</Btn>
+              </>}
+            </div>
+          </div>
+          {editing && <div style={{display:'flex', gap:4, alignItems:'center', flexWrap:'nowrap', overflowX:'auto', marginBottom:8}}>
             <button style={{...tb, fontWeight:700}} onMouseDown={e => { e.preventDefault(); cmd('bold'); }}>B</button>
             <button style={{...tb, fontStyle:'italic'}} onMouseDown={e => { e.preventDefault(); cmd('italic'); }}>I</button>
             <button style={{...tb, textDecoration:'underline'}} onMouseDown={e => { e.preventDefault(); cmd('underline'); }}>U</button>
@@ -7616,9 +7644,7 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
             <button style={tb} title="Reducir sangría" onMouseDown={e => { e.preventDefault(); cmd('outdent'); }}>←</button>
             <button style={tb} title="Aumentar sangría" onMouseDown={e => { e.preventDefault(); cmd('indent'); }}>→</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('removeFormat'); }}>Limpiar</button>
-            <button style={{...tb, color:'var(--brand)', fontWeight:600, marginLeft:'auto'}} onMouseDown={e => { e.preventDefault(); if (timer.current) { clearTimeout(timer.current); timer.current = null; commit(); } setEditing(false); }}>✓ Listo</button>
-            </>}
-          </div>
+          </div>}
           <div ref={edRef} className="rich" contentEditable={editing} suppressContentEditableWarning onInput={onInput} onPaste={onPaste}
             style={{flex:1, minHeight:200, minWidth:0, maxWidth:'100%', overflowY:'auto', overflowX:'hidden', touchAction:'pan-y', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', outline:'none', background:'var(--surface)'}}/>
         </div>
