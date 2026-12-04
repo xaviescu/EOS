@@ -6843,7 +6843,7 @@ function RestModal({rest, zones, cuisines, upd, onClose}) {
         <div style={{display:'flex', gap:12, alignItems:'center', padding:'14px 18px', borderBottom:'1px solid var(--border)'}}>
           <div style={{flex:1, minWidth:0}}>
             <div style={{fontSize:17, fontWeight:600, color:'var(--text)'}}>{f.name || 'Nuevo restaurante'}</div>
-            <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{[f.zone, f.cuisine, f.score ? rsScore(f.score) + '/10' : '', rsPrice(f.price)].filter(Boolean).join(' · ')}</div>
+            <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{[f.zone, f.cuisine, f.score ? rsScore(f.score) : '', rsPrice(f.price)].filter(Boolean).join(' · ')}</div>
           </div>
           {(f.name || f.addr) && <a href={rsMap(f)} target="_blank" rel="noopener" style={{fontSize:12, color:'var(--brand)', textDecoration:'none', whiteSpace:'nowrap'}}>Mapa ↗</a>}
            {f.url && <a href={/^https?:/i.test(f.url) ? f.url : 'https://' + f.url} target="_blank" rel="noopener" style={{fontSize:12, color:'var(--brand)', textDecoration:'none', whiteSpace:'nowrap'}}>Web ↗</a>}
@@ -6993,7 +6993,7 @@ function RestTab({data, upd}) {
                   <td style={{...td, fontWeight:600}}>{r.name}{r.stops ? <span style={{color:'var(--brand)', fontWeight:400}}> · ruta</span> : null}</td>
                   <td style={td}>{r.zone}</td>
                   <td style={td}>{r.cuisine}</td>
-                  <td style={{...td, whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) + '/10' : ''}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) : ''}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{rsPrice(r.price)}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{RS_ST[r.status] || ''}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{r.url ? <a href={/^https?:/i.test(r.url) ? r.url : 'https://' + r.url} target="_blank" rel="noopener" onClick={e => e.stopPropagation()} style={{color:'var(--brand)', textDecoration:'none', fontSize:12.5}}>Web ↗</a> : null}</td>
@@ -7009,7 +7009,7 @@ function RestTab({data, upd}) {
             <div key={r.id} onClick={() => setEdit({...blank, ...r})} style={{...S.card, padding:'10px 12px', marginBottom:8}}>
               <div style={{display:'flex', justifyContent:'space-between', gap:8}}>
                 <div style={{fontWeight:600, fontSize:14, color:'var(--text)'}}>{r.name}</div>
-                <div style={{fontSize:13, color:'var(--text)', whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) + '/10' : ''} {rsPrice(r.price)}</div>
+                <div style={{fontSize:13, color:'var(--text)', whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) : ''} {rsPrice(r.price)}</div>
               </div>
               <div style={{fontSize:12, color:'var(--muted)', marginTop:3}}>{[r.zone, r.cuisine, RS_ST[r.status], r.stops ? 'ruta' : ''].filter(Boolean).join(' · ')}{r.url ? <span> · <a href={/^https?:/i.test(r.url) ? r.url : 'https://' + r.url} target="_blank" rel="noopener" onClick={e => e.stopPropagation()} style={{color:'var(--brand)', textDecoration:'none'}}>Web ↗</a></span> : null}</div>
             </div>
@@ -7117,7 +7117,7 @@ function DrinkModal({item, origins, styles, makers, upd, onClose}) {
           <DrThumb src={f.photo} w={40} h={52}/>
           <div style={{flex:1, minWidth:0}}>
             <div style={{fontSize:17, fontWeight:600, color:'var(--text)'}}>{f.name || 'Nueva bebida'}</div>
-            <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{[f.cat, f.style, f.origin, f.score ? rsScore(f.score) + '/10' : '', drPrice(f.price)].filter(Boolean).join(' · ')}</div>
+            <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{[f.cat, f.style, f.origin, f.score ? rsScore(f.score) : '', drPrice(f.price)].filter(Boolean).join(' · ')}</div>
           </div>
           {f.url && <a href={/^https?:/i.test(f.url) ? f.url : 'https://' + f.url} target="_blank" rel="noopener" style={{fontSize:12, color:'var(--brand)', textDecoration:'none', whiteSpace:'nowrap'}}>Web ↗</a>}
           <div onClick={onClose} style={{cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>✕</div>
@@ -7366,7 +7366,7 @@ function DrinksTab({data, upd}) {
                   <td style={td}>{r.maker}</td>
                   <td style={td}>{r.origin}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{r.year}</td>
-                  <td style={{...td, whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) + '/10' : ''}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) : ''}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{drPrice(r.price)}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{DR_ST[r.status] || ''}</td>
                 </tr>
@@ -7383,7 +7383,7 @@ function DrinksTab({data, upd}) {
               <div style={{flex:1, minWidth:0}}>
                 <div style={{display:'flex', justifyContent:'space-between', gap:8}}>
                   <div style={{fontWeight:600, fontSize:14, color:'var(--text)'}}>{r.name}</div>
-                  <div style={{fontSize:13, color:'var(--text)', whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) + '/10' : ''} {drPrice(r.price)}</div>
+                  <div style={{fontSize:13, color:'var(--text)', whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) : ''} {drPrice(r.price)}</div>
                 </div>
                 <div style={{fontSize:12, color:'var(--muted)', marginTop:3}}>{[r.cat, r.style, r.maker, r.origin, r.year, DR_ST[r.status]].filter(Boolean).join(' · ')}</div>
               </div>
