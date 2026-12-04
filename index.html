@@ -2786,6 +2786,7 @@ function App({bundle, onLogout}) {
   const [d, setD] = useState(initial);
   const [tab, setTab] = useState('diario');
   const [pplGo, setPplGo] = useState(null);
+  const [mtGo, setMtGo] = useState(null);
   const [selDay, setSelDay] = useState(todayStr());
   const [year, setYear] = useState(todayYear());
   const [navOpen, setNavOpen] = useState(false);
@@ -3271,12 +3272,12 @@ function App({bundle, onLogout}) {
           {tab === 'month' && <MonthTab data={d} upd={upd} goToDay={goToDay}/>}
           {tab === 'hockey' && <HockeyTab data={d} upd={upd} client={client}/>}
           {tab === 'futbol' && <FootballTab client={client}/>}
-          {tab === 'people' && <PeopleTab data={d} upd={upd} go={pplGo}/>}
+          {tab === 'people' && <PeopleTab data={d} upd={upd} go={pplGo} goMeeting={id => { setMtGo({id, t: Date.now()}); setTab('meetings'); }}/>}
           {tab === 'gifts' && <PeopleTab data={d} upd={upd} mode="gifts"/>}
           {tab === 'books' && <BooksTab data={d} upd={upd}/>}
           {tab === 'rests' && <RestTab data={d} upd={upd}/>}
           {tab === 'drinks' && <DrinksTab data={d} upd={upd}/>}
-          {tab === 'meetings' && <MeetingsTab data={d} upd={upd} goPerson={id => { setPplGo({id, t: Date.now()}); setTab('people'); }}/>}
+          {tab === 'meetings' && <MeetingsTab data={d} upd={upd} go={mtGo} goPerson={id => { setPplGo({id, t: Date.now()}); setTab('people'); }}/>}
           {tab === 'rocks_all' && <RocksTab data={d} upd={upd}/>}
           {tab === 'projects' && <ProjectsTab data={d} upd={upd}/>}
           {tab === 'scorecard' && <ScorecardTab data={d} upd={upd}/>}
@@ -6233,13 +6234,14 @@ function giftLines(lines) {
   const yr = g => { const m = String(g[0].t).match(/^(\d{4})/); return m ? +m[1] : 0; };
   return groups.map((g, i) => ({g, i, y: yr(g)})).sort((a, b) => (b.y - a.y) || (a.i - b.i)).reduce((o, x) => o.concat(x.g), []);
 }
-function PeopleTab({data, upd, mode, go}) {
+function PeopleTab({data, upd, mode, go, goMeeting}) {
   const isG = mode === 'gifts';
   const FIELD = isG ? 'gifts' : 'people';
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(go ? go.id : null);
   useEffect(() => { if (go && go.id) setSel(go.id); }, [go]);
+  const [openM, setOpenM] = useState(null);
   const [edit, setEdit] = useState(null);       // {id, name, text}
   const [imp, setImp] = useState(null);         // texto a importar (null = cerrado)
   const [note, setNote] = useState('');
@@ -6362,9 +6364,18 @@ function PeopleTab({data, upd, mode, go}) {
                     <div style={{marginTop:16, borderTop:'1px solid var(--border)', paddingTop:10}}>
                       <div style={{fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, marginBottom:6}}>Reuniones ({ms.length})</div>
                       {ms.map(m => (
-                        <div key={m.id} style={{marginBottom:8, fontSize:13, color:'var(--text)'}}>
-                          <div style={{fontWeight:600}}>{(m.date ? m.date.split('-').reverse().join('/') : '') + (m.org ? ' · ' + m.org : '') + (m.title ? ' · ' + m.title : '')}</div>
-                          {m.summary && <div style={{color:'var(--muted)', marginTop:2}}>{m.summary.replace(/\s+/g, ' ').trim().slice(0, 200)}{m.summary.length > 200 ? '…' : ''}</div>}
+                        <div key={m.id} style={{marginBottom:10, fontSize:13, color:'var(--text)'}}>
+                          <div onClick={() => setOpenM(openM === m.id ? null : m.id)} style={{cursor:'pointer'}}>
+                            <div style={{fontWeight:600}}>{openM === m.id ? '▾ ' : '▸ '}{(m.date ? m.date.split('-').reverse().join('/') : '') + (m.org ? ' · ' + m.org : '') + (m.title ? ' · ' + m.title : '')}</div>
+                            {openM !== m.id && m.summary && <div style={{color:'var(--muted)', marginTop:2}}>{m.summary.replace(/\s+/g, ' ').trim().slice(0, 200)}{m.summary.length > 200 ? '…' : ''}</div>}
+                          </div>
+                          {openM === m.id && (
+                            <div style={{marginTop:4, paddingLeft:14}}>
+                              {m.summary && <div style={{whiteSpace:'pre-wrap', lineHeight:1.5, wordBreak:'break-word'}}>{m.summary}</div>}
+                              {m.next && <div style={{marginTop:8}}><span style={{fontWeight:600}}>Próximos pasos: </span><span style={{whiteSpace:'pre-wrap'}}>{m.next}</span></div>}
+                              <Btn v="sec" onClick={() => goMeeting && goMeeting(m.id)} style={{fontSize:12, padding:'5px 12px', marginTop:8}}>Editar en Meetings</Btn>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -7502,13 +7513,14 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
   );
 }
 
-function MeetingsTab({data, upd, goPerson}) {
+function MeetingsTab({data, upd, goPerson, go}) {
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
   const [org, setOrg] = useState('');
   const [edit, setEdit] = useState(null);
   const [sort, setSort] = useState({k:'date', dir:-1});
   const [hov, setHov] = useState(null);
+  useEffect(() => { if (go && go.id && data.meetings && data.meetings[go.id]) setEdit({id:null, date:'', org:'', people:'', pids:[], title:'', summary:'', next:'', ...data.meetings[go.id], id: go.id}); }, [go]);
   const all = Object.keys(data.meetings || {}).map(id => ({id, ...data.meetings[id]}));
   useEffect(() => {
     const old = Object.keys(data.meetings || {}).filter(id => !data.meetings[id].pids && data.meetings[id].people);
