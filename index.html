@@ -6552,7 +6552,7 @@ function BookModal({book, topics, upd, onClose, nextN}) {
     if (idRef.current) upd(d => { if (d.books && d.books[idRef.current]) d.books[idRef.current].cover = u; });
   };
   const L = (label, el) => <div style={{marginBottom:8}}><label style={S.lbl}>{label}</label>{el}</div>;
-  const tb = {border:'1px solid var(--border)', background:'var(--surface)', borderRadius:4, padding:'4px 10px', fontSize:13, cursor:'pointer', color:'var(--text)', minWidth:32};
+  const tb = {border:'1px solid var(--border)', background:'var(--surface)', borderRadius:4, padding:'4px 7px', fontSize:12.5, cursor:'pointer', color:'var(--text)', minWidth:26, whiteSpace:'nowrap', flexShrink:0};
   const meta = [f.author, f.score ? f.score + ' ★' : '', bkShow(f.read), f.topic].filter(Boolean).join(' · ');
   return (
     <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 'env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0' : 16, boxSizing:'border-box'}}>
@@ -6600,20 +6600,20 @@ function BookModal({book, topics, upd, onClose, nextN}) {
           </div>
         )}
         <div style={{display:'flex', flexDirection:'column', flex:1, minHeight:0, padding:'10px 18px 14px'}}>
-          <div style={{display:'flex', gap:6, alignItems:'center', flexWrap:'wrap', marginBottom:8}}>
-            <span style={{fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, marginRight:8}}>Resumen</span>
+          <div style={{display:'flex', gap:4, alignItems:'center', flexWrap:'nowrap', overflowX:'auto', marginBottom:8}}>
+            <span style={{fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, marginRight:4, flexShrink:0}}>Resumen</span>
             <button style={{...tb, fontWeight:700}} onMouseDown={e => { e.preventDefault(); cmd('bold'); }}>B</button>
             <button style={{...tb, fontStyle:'italic'}} onMouseDown={e => { e.preventDefault(); cmd('italic'); }}>I</button>
             <button style={{...tb, textDecoration:'underline'}} onMouseDown={e => { e.preventDefault(); cmd('underline'); }}>U</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('insertUnorderedList'); }}>• Lista</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('insertOrderedList'); }}>1. Lista</button>
-            <button style={tb} title="Seguir la numeración de la lista anterior" onMouseDown={e => { e.preventDefault(); numFix('continue'); }}>↻ Continuar nº</button>
-            <button style={tb} title="Empezar esta lista en 1" onMouseDown={e => { e.preventDefault(); numFix('restart'); }}>1 Reiniciar nº</button>
+            <button style={tb} title="Seguir la numeración de la lista anterior" onMouseDown={e => { e.preventDefault(); numFix('continue'); }}>↻ Seguir nº</button>
+            <button style={tb} title="Empezar esta lista en 1" onMouseDown={e => { e.preventDefault(); numFix('restart'); }}>1 Reiniciar</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h2'); }}>Título</button>
-            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h3'); }}>Subtítulo</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h3'); }}>Subtít.</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'p'); }}>Texto</button>
-            <button style={tb} title="Reducir sangría" onMouseDown={e => { e.preventDefault(); cmd('outdent'); }}>← Sangría</button>
-            <button style={tb} title="Aumentar sangría" onMouseDown={e => { e.preventDefault(); cmd('indent'); }}>Sangría →</button>
+            <button style={tb} title="Reducir sangría" onMouseDown={e => { e.preventDefault(); cmd('outdent'); }}>←</button>
+            <button style={tb} title="Aumentar sangría" onMouseDown={e => { e.preventDefault(); cmd('indent'); }}>→</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('removeFormat'); }}>Limpiar</button>
           </div>
           <div ref={edRef} className="rich" contentEditable suppressContentEditableWarning onInput={onInput} onPaste={onPaste}
