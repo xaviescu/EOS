@@ -6521,6 +6521,64 @@ async function pplExportWord(list) {
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
+// Export genérico a Word para las pestañas Reference.
+// entries: [{group, head, meta:[..], html, text, parts:[{h, meta, html, lines:[..]}]}]
+async function refExport(file, title, entries) {
+  const D = await pplLoadDocx();
+  const {Document, Packer, Paragraph, TextRun, HeadingLevel} = D;
+  const kids = [new Paragraph({text: title, heading: HeadingLevel.TITLE})];
+  const body = (html, text, lines) => {
+    if (html) pplLinesAny(html).forEach(x => {
+      if (x.bullet) kids.push(new Paragraph({children: [new TextRun(x.t)], bullet: {level: Math.min(x.lvl, 8)}}));
+      else kids.push(new Paragraph({children: [new TextRun(x.t)], indent: {left: 360 * (x.lvl + 1)}}));
+    });
+    if (text) String(text).split('\n').map(s => s.trim()).filter(Boolean).forEach(s => kids.push(new Paragraph({children: [new TextRun(s)]})));
+    (lines || []).forEach(s => kids.push(new Paragraph({children: [new TextRun(s)], bullet: {level: 0}})));
+  };
+  const meta = m => { const t = (m || []).filter(Boolean).join(' · '); if (t) kids.push(new Paragraph({children: [new TextRun({text: t, italics: true, color: '6B7280'})]})); };
+  let grp = '';
+  entries.forEach(e => {
+    if (e.group && e.group !== grp) { grp = e.group; kids.push(new Paragraph({text: grp, heading: HeadingLevel.HEADING_1})); }
+    kids.push(new Paragraph({text: e.head, heading: HeadingLevel.HEADING_2}));
+    meta(e.meta);
+    body(e.html, e.text, e.lines);
+    (e.parts || []).forEach(p => {
+      if (p.h) kids.push(new Paragraph({text: p.h, heading: HeadingLevel.HEADING_3}));
+      meta(p.meta);
+      body(p.html, p.text, p.lines);
+    });
+  });
+  const doc = new Document({
+    styles: {
+      default: {document: {run: {font: 'Calibri', size: 22}}},
+      paragraphStyles: [
+        {id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+         run: {size: 32, bold: true, color: '3B3F8F'}, paragraph: {spacing: {before: 360, after: 120}, outlineLevel: 0}},
+        {id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+         run: {size: 26, bold: true, color: '1F2937'}, paragraph: {spacing: {before: 240, after: 80}, outlineLevel: 1}},
+        {id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+         run: {size: 23, bold: true, color: '3B3F8F'}, paragraph: {spacing: {before: 160, after: 60}, outlineLevel: 2}}
+      ]
+    },
+    sections: [{properties: {page: {size: {width: 11906, height: 16838}, margin: {top: 1134, bottom: 1134, left: 1134, right: 1134}}}, children: kids}]
+  });
+  const blob = await Packer.toBlob(doc);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = file + '-' + todayStr() + '.docx';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+function ExportBtn({file, title, get, disabled}) {
+  const isMobile = useIsMobile();
+  const [busy, setBusy] = useState(false);
+  if (isMobile) return null;
+  return <Btn v="sec" disabled={busy || disabled} style={{fontSize:12, padding:'6px 14px'}} onClick={async () => {
+    setBusy(true);
+    try { await refExport(file, title, get()); } catch (e) { alert(e.message || e); }
+    setBusy(false);
+  }}>{busy ? 'Generando…' : 'Export'}</Btn>;
+}
 // Regalos: orden por fecha del título (MM.DD) y, dentro de cada ficha, años del más reciente al más antiguo
 const giftKey = n => { const m = String(n || '').match(/^\s*(\d{1,2})\.(\d{1,2})/); return m ? (+m[1]) * 100 + (+m[2]) : 9999; };
 function giftLines(lines) {
@@ -6639,7 +6697,7 @@ function PeopleTab({data, upd, mode, go, goMeeting}) {
     <div>
       <PageTitle icon={isG ? 'gifts' : 'people'} right={<>
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length}</span>
-        {!isMobile && !isG && <Btn v="sec" onClick={doExport} disabled={busy || !all.length} style={{fontSize:12, padding:'6px 14px'}}>{busy ? 'Generando…' : 'Export Word'}</Btn>}
+        {!isMobile && !isG && <Btn v="sec" onClick={doExport} disabled={busy || !all.length} style={{fontSize:12, padding:'6px 14px'}}>{busy ? 'Generando…' : 'Export'}</Btn>}
         <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
         <Btn onClick={() => { setSel(null); setEdit({id:null, name:'', text:''}); }} style={{fontSize:12, padding:'6px 14px'}}>{isG ? '+ Ocasión' : '+ Persona'}</Btn>
       </>}>{isG ? 'Presents' : 'People'}</PageTitle>
@@ -7102,6 +7160,10 @@ function BooksTab({data, upd, go}) {
       <PageTitle icon="books" right={<>
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length} · nota media {avg}{topic || nq ? ' (selección)' : ''}</span>
         {!isMobile && <Btn v="sec" onClick={findCovers} disabled={!!cov} style={{fontSize:12, padding:'6px 14px'}}>{cov ? 'Portadas ' + cov.i + '/' + cov.n : 'Buscar portadas'}</Btn>}
+        <ExportBtn file="Books" title="Books" disabled={!list.length} get={() => list.map(b => ({
+          head: (b.title || '') + (b.author ? ' — ' + b.author : ''),
+          meta: [b.read && 'Leído ' + b.read, b.score ? 'Nota ' + b.score : '', b.topic, b.fmt, b.paper ? 'En papel' : ''],
+          html: b.summary, text: b.comments}))}/>
         <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
         <Btn onClick={() => setEdit({id:null, n:'', code:'', title:'', author:'', read:todayStr(), sum:'', fmt:'', paper:false, score:0, topic:'', comments:'', summary:''})} style={{fontSize:12, padding:'6px 14px'}}>+ Libro</Btn>
       </>}>Books</PageTitle>
@@ -7347,6 +7409,10 @@ function RestTab({data, upd, go}) {
     <div>
       <PageTitle icon="rests" right={<>
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length} · nota media {avg}</span>
+        <ExportBtn file="Restaurants" title="Restaurants" disabled={!list.length} get={() => list.map(r => ({
+          group: r.zone || 'Sin zona', head: r.name,
+          meta: [RS_ST[r.status], r.cuisine, r.score ? 'Nota ' + r.score : '', r.price ? r.price + ' €' : '', r.addr, r.url, r.tags],
+          text: [r.notes, r.stops && 'Paradas: ' + r.stops, r.closed && 'Cierra: ' + r.closed].filter(Boolean).join('\n')}))}/>
         <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
         <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Restaurante</Btn>
       </>}>Restaurants</PageTitle>
@@ -7793,6 +7859,10 @@ function DrinksTab({data, upd, go}) {
     <div>
       <PageTitle icon="drinks" right={<>
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length} · nota media {avg}</span>
+        <ExportBtn file="Drinks" title="Drinks" disabled={!list.length} get={() => list.map(x => ({
+          group: x.cat || 'Otras', head: x.name + (x.year ? ' ' + x.year : ''),
+          meta: [DR_ST[x.status], x.style, x.maker, x.origin, x.grapes, x.abv ? x.abv + '%' : '', x.price ? x.price + ' €' : '', x.score ? 'Nota ' + x.score : ''],
+          text: [x.where && 'Dónde: ' + x.where, x.pairing && 'Maridaje: ' + x.pairing, x.rebuy && 'Repetir: ' + x.rebuy, x.notes].filter(Boolean).join('\n')}))}/>
         <Btn v="sec" onClick={() => setImp(true)} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
         <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Bebida</Btn>
       </>}>Drinks</PageTitle>
@@ -8079,6 +8149,10 @@ function MeetingsTab({data, upd, goPerson, go}) {
     <div>
       <PageTitle icon="meetings" right={<>
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length}</span>
+        <ExportBtn file="Meetings" title="Meetings" disabled={!list.length} get={() => list.map(r => ({
+          head: fd(r.date) + (r.title ? ' · ' + r.title : ''),
+          meta: [r.org, mtLinked(r, data).map(p => p.name).concat(mtExtras(r)).join(', ')],
+          html: r.summary, text: r.next ? 'Siguiente: ' + r.next : ''}))}/>
         <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Reunión</Btn>
       </>}>Meetings</PageTitle>
       <div style={{display:'flex', gap:6, alignItems:'center', flexWrap: isMobile ? 'wrap' : 'nowrap', marginBottom:12}}>
@@ -8284,6 +8358,14 @@ function LifeYearsTab({data, upd, go}) {
     <div>
       <PageTitle icon="lifeyears" right={<>
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{years.length} años</span>
+        <ExportBtn file="Years" title="Years" disabled={!years.length} get={() => years.map(y => {
+          const r = ys[y] || {};
+          const parts = [];
+          if (r.summary) parts.push({h: 'Resumen', html: r.summary});
+          if ((r.acts || []).length) parts.push({h: 'Actividades', lines: r.acts.map(a => [lyFmt(a), a.t].filter(Boolean).join(' ') )});
+          lyTrips(r).forEach(t => parts.push({h: t.t, meta: [lyFmt(t)], html: t.html}));
+          return {head: y, parts};
+        })}/>
         <Btn onClick={addYear} style={{fontSize:12, padding:'6px 14px'}}>+ Año</Btn>
       </>}>Years</PageTitle>
       <div style={{display:'flex', gap:8, alignItems:'center', flexWrap: isMobile ? 'wrap' : 'nowrap', marginBottom:14}}>
