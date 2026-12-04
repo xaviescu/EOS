@@ -7887,6 +7887,23 @@ function DrinksTab({data, upd, go}) {
         ].forEach(r => { if (!Object.keys(d.drinks).some(id => pplNorm(d.drinks[id].name || '') === pplNorm(r.name) && String(d.drinks[id].year || '') === r.year)) d.drinks[uid() + uid()] = r; });
       });
     }
+    if (!(data.seedDone || {}).drinks202612i && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612i) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612i = 1;
+        const V = id => 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/' + id + '_anv800.png';
+        const FIX = [
+          ['Abadal 3.9', '2020', {photo: V('aba3921'), grapes: 'Cabernet Sauvignon', abv: 14, price: 33, maker: 'Bodegas Abadal'}],
+          ['Conde de los Andes', '2016', {photo: V('cadtn18'), maker: 'Bodegas Ollauri'}],
+          ['Venus de la Figuera', '2021', {photo: V('vndlf22'), abv: 14.5}],
+          ['Marieta Marselan', '2020', {photo: 'https://images.vivino.com/thumbs/CVhsgNC7Siey1Tmn0AxBTw_pb_x600.png', maker: 'Vins de Taller', origin: 'Empordà', notes: 'Marselan del Empordà (Vins de Taller). Precio por completar.'}]
+        ];
+        FIX.forEach(f => Object.keys(d.drinks || {}).forEach(id => {
+          const x = d.drinks[id];
+          if (pplNorm(x.name || '') === pplNorm(f[0]) && String(x.year || '') === f[1]) Object.keys(f[2]).forEach(k => { if (!x[k] || k === 'grapes' || k === 'price' || k === 'notes') x[k] = f[2][k]; });
+        }));
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
