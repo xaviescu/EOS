@@ -6844,12 +6844,7 @@ function RestModal({rest, zones, cuisines, upd, onClose}) {
               })}
             </div>))}
           {L('Notas (platos, menú, quién lo recomendó…)', <textarea value={f.notes} onChange={e => set('notes', e.target.value)} style={{...S.ta, minHeight:70}}/>)}
-          {L('Ruta (una parada por línea, en orden: «Bar — tapa»). Opcional', <textarea value={f.stops} onChange={e => set('stops', e.target.value)} style={{...S.ta, minHeight:70}} placeholder="Gandarias — todo"/>)}
-          {stops.length > 0 && (
-            <ol style={{margin:'0 0 8px', paddingLeft:22, fontSize:13, color:'var(--text)', lineHeight:1.7}}>
-              {stops.map((s, i) => <li key={i}>{s}</li>)}
-            </ol>
-          )}
+          {L('Ruta (una parada por línea, en orden: «Bar — tapa»). Opcional', <textarea value={f.stops} rows={Math.max(3, stops.length + 1)} onChange={e => set('stops', e.target.value)} style={{...S.ta, minHeight:70}} placeholder="Gandarias — todo"/>)}
         </div>
         <div style={{display:'flex', gap:8, justifyContent:'space-between', padding:'10px 18px', borderTop:'1px solid var(--border)'}}>
           <Btn onClick={save}>Guardar</Btn>
