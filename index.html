@@ -2710,12 +2710,24 @@ function SearchPalette({data, onClose, onNavigate}) {
     Object.entries(data.monthNotes || {}).forEach(([date, note]) => {
       if (note) out.push({type:'Highlight', text: note, ctx: date, tab:'diario', selDay: date});
     });
+    const add = (type, text, ctx, tab, kind, id, hay) => out.push({type, text: text || '(sin nombre)', ctx: ctx || '', tab, open: {k: kind, id}, hay: hay || ''});
+    Object.keys(data.people || {}).forEach(id => { const p = data.people[id]; add('Person', p.name, 'People', 'people', 'person', id, p.name + ' ' + (p.text || '')); });
+    Object.keys(data.gifts || {}).forEach(id => { const p = data.gifts[id]; add('Present', p.name, 'Presents', 'gifts', 'gift', id, p.name + ' ' + (p.text || '')); });
+    Object.keys(data.meetings || {}).forEach(id => {
+      const m = data.meetings[id];
+      const names = (m.pids || []).filter(x => data.people && data.people[x]).map(x => data.people[x].name).concat(String(m.people || '').split(/[,;]/).map(x => x.trim()).filter(Boolean));
+      add('Meeting', [m.org, m.title].filter(Boolean).join(' · '), [m.date ? m.date.split('-').reverse().join('/') : '', names.join(', ')].filter(Boolean).join(' · '), 'meetings', 'meeting', id,
+        [m.org, m.title, names.join(' '), bkText(m.summary), m.next].join(' '));
+    });
+    Object.keys(data.books || {}).forEach(id => { const b = data.books[id]; add('Book', b.title, [b.author, b.topic].filter(Boolean).join(' · '), 'books', 'book', id, [b.title, b.author, b.topic, b.comments, bkText(b.summary)].join(' ')); });
+    Object.keys(data.drinks || {}).forEach(id => { const r = data.drinks[id]; add('Drink', r.name, [r.cat, r.maker, r.origin].filter(Boolean).join(' · '), 'drinks', 'drink', id, [r.name, r.cat, r.style, r.maker, r.origin, r.year, r.grapes, r.where, r.pairing, r.notes].join(' ')); });
+    Object.keys(data.rests || {}).forEach(id => { const r = data.rests[id]; add('Restaurant', r.name, [r.zone, r.cuisine].filter(Boolean).join(' · '), 'rests', 'rest', id, [r.name, r.zone, r.cuisine, r.addr, r.tags, r.notes, r.stops].join(' ')); });
     return out;
   }, [data]);
   const q = query.trim().toLowerCase();
   const results = q ? items.filter(it =>
-    (it.text || '').toLowerCase().includes(q) || (it.ctx || '').toLowerCase().includes(q)
-  ).slice(0, 40) : [];
+    (it.text || '').toLowerCase().includes(q) || (it.ctx || '').toLowerCase().includes(q) || (it.hay && pplNorm(it.hay).includes(pplNorm(q)))
+  ).slice(0, 60) : [];
   React.useEffect(() => { setSelectedIdx(0); }, [query]);
   const go = it => { onNavigate(it); onClose(); };
   const onKey = e => {
@@ -2741,7 +2753,7 @@ function SearchPalette({data, onClose, onNavigate}) {
           </svg>
           <input ref={inputRef} value={query} onChange={e => setQuery(e.target.value)}
             onKeyDown={onKey}
-            placeholder="Search rocks, to-dos, metrics, events…"
+            placeholder="Buscar en todo: rocks, to-dos, personas, reuniones, libros, vinos…"
             style={{flex:1, border:'none', outline:'none', fontSize:16, fontFamily:'inherit',
                     color:'var(--text)', background:'transparent', padding:0}}/>
           <span style={{fontSize:10, color:'var(--muted-soft)', border:'1px solid var(--border)',
@@ -2790,6 +2802,8 @@ function App({bundle, onLogout}) {
   const [tab, setTab] = useState('diario');
   const [pplGo, setPplGo] = useState(null);
   const [mtGo, setMtGo] = useState(null);
+  const [refGo, setRefGo] = useState(null);
+  useEffect(() => { if (!pplGo && !mtGo && !refGo) return; const t = setTimeout(() => { setPplGo(null); setMtGo(null); setRefGo(null); }, 500); return () => clearTimeout(t); }, [pplGo, mtGo, refGo]);
   const [selDay, setSelDay] = useState(todayStr());
   const [year, setYear] = useState(todayYear());
   const [navOpen, setNavOpen] = useState(false);
@@ -3276,10 +3290,10 @@ function App({bundle, onLogout}) {
           {tab === 'hockey' && <HockeyTab data={d} upd={upd} client={client}/>}
           {tab === 'futbol' && <FootballTab client={client}/>}
           {tab === 'people' && <PeopleTab data={d} upd={upd} go={pplGo} goMeeting={id => { setMtGo({id, t: Date.now()}); setTab('meetings'); }}/>}
-          {tab === 'gifts' && <PeopleTab data={d} upd={upd} mode="gifts"/>}
-          {tab === 'books' && <BooksTab data={d} upd={upd}/>}
-          {tab === 'rests' && <RestTab data={d} upd={upd}/>}
-          {tab === 'drinks' && <DrinksTab data={d} upd={upd}/>}
+          {tab === 'gifts' && <PeopleTab data={d} upd={upd} mode="gifts" go={refGo && refGo.k === 'gift' ? refGo : null}/>}
+          {tab === 'books' && <BooksTab data={d} upd={upd} go={refGo && refGo.k === 'book' ? refGo : null}/>}
+          {tab === 'rests' && <RestTab data={d} upd={upd} go={refGo && refGo.k === 'rest' ? refGo : null}/>}
+          {tab === 'drinks' && <DrinksTab data={d} upd={upd} go={refGo && refGo.k === 'drink' ? refGo : null}/>}
           {tab === 'meetings' && <MeetingsTab data={d} upd={upd} go={mtGo} goPerson={id => { setPplGo({id, t: Date.now()}); setTab('people'); }}/>}
           {tab === 'rocks_all' && <RocksTab data={d} upd={upd}/>}
           {tab === 'projects' && <ProjectsTab data={d} upd={upd}/>}
@@ -3297,6 +3311,10 @@ function App({bundle, onLogout}) {
           onNavigate={it => {
             setTab(it.tab);
             if (it.selDay) setSelDay(it.selDay);
+            if (it.open) {
+              const o = {...it.open, t: Date.now()};
+              if (o.k === 'person') setPplGo(o); else if (o.k === 'meeting') setMtGo(o); else setRefGo(o);
+            }
             if (isMobile) setNavOpen(false);
           }}/>
       )}
@@ -6681,12 +6699,13 @@ function BookModal({book, topics, upd, onClose, nextN}) {
     </div>
   );
 }
-function BooksTab({data, upd}) {
+function BooksTab({data, upd, go}) {
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
   const [topic, setTopic] = useState('');
   const [sort, setSort] = useState({k: 'read', dir: -1});
   const [edit, setEdit] = useState(null);
+  useEffect(() => { if (go && go.id && data.books && data.books[go.id]) setEdit({...data.books[go.id], id: go.id}); }, [go]);
   const [imp, setImp] = useState(null);
   const [cov, setCov] = useState(null);       // progreso de búsqueda de portadas {i, n}
   const [miss, setMiss] = useState(null);   // títulos sin portada tras la búsqueda
@@ -6919,7 +6938,7 @@ function RestModal({rest, zones, cuisines, upd, onClose}) {
   );
 }
 
-function RestTab({data, upd}) {
+function RestTab({data, upd, go}) {
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
   const [zone, setZone] = useState('');
@@ -6978,6 +6997,7 @@ function RestTab({data, upd}) {
     alert(fresh.length + ' restaurantes añadidos' + (preview.length - fresh.length ? ' (' + (preview.length - fresh.length) + ' ya existían)' : ''));
     setImp(null);
   };
+  useEffect(() => { if (go && go.id && data.rests && data.rests[go.id]) setEdit({id:null, name:'', zone:'', status:'T', cuisine:'', score:0, price:0, url:'', addr:'', closed:'', tags:'', notes:'', stops:'', ...data.rests[go.id], id: go.id}); }, [go]);
   const blank = {id:null, name:'', zone: zone || '', status: st || 'T', cuisine:'', score:0, price:0, url:'', addr:'', closed:'', tags:'', notes:'', stops:''};
   const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, cursor:'pointer', whiteSpace:'nowrap', borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)'};
   const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'middle'};
@@ -7302,7 +7322,7 @@ function DrImport({data, upd, onClose, onResult}) {
   );
 }
 
-function DrinksTab({data, upd}) {
+function DrinksTab({data, upd, go}) {
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
@@ -7366,6 +7386,7 @@ function DrinksTab({data, upd}) {
   const avg = rated.length ? (rated.reduce((s, r) => s + r.score, 0) / rated.length).toFixed(1).replace('.', ',') : '–';
   const setS = k => setSort(s => s.k === k ? {k, dir:-s.dir} : {k, dir:(k === 'score' || k === 'price') ? -1 : 1});
   const arrow = k => sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
+  useEffect(() => { if (go && go.id && data.drinks && data.drinks[go.id]) setEdit({id:null, name:'', cat:'Vino', style:'', maker:'', origin:'', year:'', abv:0, grapes:'', price:0, score:0, status:'T', where:'', pairing:'', rebuy:'', photo:'', url:'', notes:'', ...data.drinks[go.id], id: go.id}); }, [go]);
   const blank = {id:null, name:'', cat: cat || 'Vino', style:'', maker:'', origin:'', year:'', abv:0, grapes:'', price:0, score:0, status: st || 'T', where:'', pairing:'', rebuy:'', photo:'', url:'', notes:''};
   const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, cursor:'pointer', whiteSpace:'nowrap', borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)'};
   const td = {padding:'6px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'middle'};

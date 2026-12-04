@@ -4,7 +4,7 @@
 // - New SW activates immediately on install (skipWaiting) and forces open tabs
 //   to reload so the new version takes effect without "clear cache" dance.
 
-const CACHE = 'eos-xe-v257';
+const CACHE = 'eos-xe-v258';
 const SHELL = [
   './',
   './index.html',
