@@ -6830,7 +6830,7 @@ function RestModal({rest, zones, cuisines, upd, onClose}) {
             <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{[f.zone, f.cuisine, f.score ? rsScore(f.score) + '/10' : '', rsPrice(f.price)].filter(Boolean).join(' · ')}</div>
           </div>
           {(f.name || f.addr) && <a href={rsMap(f)} target="_blank" rel="noopener" style={{fontSize:12, color:'var(--brand)', textDecoration:'none', whiteSpace:'nowrap'}}>Mapa ↗</a>}
-          {f.url && <a href={f.url} target="_blank" rel="noopener" style={{fontSize:12, color:'var(--brand)', textDecoration:'none', whiteSpace:'nowrap'}}>Web ↗</a>}
+           {f.url && <a href={/^https?:/i.test(f.url) ? f.url : 'https://' + f.url} target="_blank" rel="noopener" style={{fontSize:12, color:'var(--brand)', textDecoration:'none', whiteSpace:'nowrap'}}>Web ↗</a>}
           <div onClick={onClose} style={{cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>✕</div>
         </div>
         <div style={{padding:'12px 18px', overflowY:'auto', flex:1}}>
@@ -6956,6 +6956,7 @@ function RestTab({data, upd}) {
               <th style={th} onClick={() => setS('price')}>€{arrow('price')}</th>
               <th style={th} onClick={() => setS('status')}>Estado{arrow('status')}</th>
               <th style={{...th, cursor:'default'}}>Etiquetas</th>
+              <th style={{...th, cursor:'default'}}>Web</th>
             </tr></thead>
             <tbody>
               {list.map(r => (
@@ -6967,6 +6968,7 @@ function RestTab({data, upd}) {
                   <td style={{...td, whiteSpace:'nowrap'}}>{rsPrice(r.price)}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{RS_ST[r.status] || ''}</td>
                   <td style={{...td, color:'var(--muted)', fontSize:12}}>{rsTags(r).join(', ')}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{r.url ? <a href={/^https?:/i.test(r.url) ? r.url : 'https://' + r.url} target="_blank" rel="noopener" onClick={e => e.stopPropagation()} style={{color:'var(--brand)', textDecoration:'none', fontSize:12.5}}>Web ↗</a> : null}</td>
                 </tr>
               ))}
             </tbody>
@@ -6981,7 +6983,7 @@ function RestTab({data, upd}) {
                 <div style={{fontWeight:600, fontSize:14, color:'var(--text)'}}>{r.name}</div>
                 <div style={{fontSize:13, color:'var(--text)', whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) + '/10' : ''} {rsPrice(r.price)}</div>
               </div>
-              <div style={{fontSize:12, color:'var(--muted)', marginTop:3}}>{[r.zone, r.cuisine, RS_ST[r.status], r.stops ? 'ruta' : ''].filter(Boolean).join(' · ')}</div>
+              <div style={{fontSize:12, color:'var(--muted)', marginTop:3}}>{[r.zone, r.cuisine, RS_ST[r.status], r.stops ? 'ruta' : ''].filter(Boolean).join(' · ')}{r.url ? <span> · <a href={/^https?:/i.test(r.url) ? r.url : 'https://' + r.url} target="_blank" rel="noopener" onClick={e => e.stopPropagation()} style={{color:'var(--brand)', textDecoration:'none'}}>Web ↗</a></span> : null}</div>
             </div>
           ))}
         </div>
