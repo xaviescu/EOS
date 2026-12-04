@@ -6878,7 +6878,7 @@ function RestTab({data, upd}) {
   const [pr, setPr] = useState('');
   const [tag, setTag] = useState('');
   const [openOn, setOpenOn] = useState('');
-  const [sort, setSort] = useState({k:'score', dir:-1});
+  const [sort, setSort] = useState({k:'name', dir:1});
   const [edit, setEdit] = useState(null);
   const [imp, setImp] = useState(null);
   const all = Object.keys(data.rests || {}).map(id => ({id, ...data.rests[id], status: data.rests[id].status === 'V' ? 'V' : 'T'}));
