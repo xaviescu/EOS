@@ -7521,7 +7521,7 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
   const people = Object.keys(data.people || {}).map(id => ({id, name: data.people[id].name}));
   const np = pplNorm(pq.trim());
   const sugg = np ? people.filter(p => pids.indexOf(p.id) < 0 && pplNorm(p.name).indexOf(np) >= 0).slice(0, 6) : [];
-  const exact = np && people.some(p => pplNorm(p.name) === np);
+  const exact = np && people.some(p => pplNorm(p.name).trim().replace(/\s+/g, ' ') === np.replace(/\s+/g, ' '));
   const addP = id => { set('pids', pids.concat(id)); setPq(''); };
   const createP = () => {
     const name = pq.trim(); if (!name) return;
