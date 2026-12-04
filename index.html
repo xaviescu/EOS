@@ -6449,7 +6449,7 @@ async function bkTry(q, title, author) {
   ];
   for (const f of srcs) {
     try { const u = await f(); if (u) return u; }
-    catch (e) { if (e && e.message === 'rate') throw e; }
+    catch (e) {}   // si una fuente falla o limita peticiones (p. ej. Google 429), se pasa a la siguiente
     await bkSleep(120);
   }
   return '';
@@ -6466,11 +6466,7 @@ async function bkFindCover(title, author) {
   return '';
 }
 async function bkFindRetry(title, author) {
-  for (let k = 0; k < 4; k++) {
-    try { return await bkFindCover(title, author); }
-    catch (e) { if (!e || e.message !== 'rate') return ''; await bkSleep(6000 * (k + 1)); }
-  }
-  return '';
+  try { return await bkFindCover(title, author); } catch (e) { return ''; }
 }
 function CoverImg({url, w, h, onClick, onEnter, onLeave}) {
   const [bad, setBad] = useState(false);
