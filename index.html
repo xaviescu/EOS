@@ -7507,6 +7507,8 @@ function MeetingsTab({data, upd, goPerson}) {
   const [q, setQ] = useState('');
   const [org, setOrg] = useState('');
   const [edit, setEdit] = useState(null);
+  const [sort, setSort] = useState({k:'date', dir:-1});
+  const [hov, setHov] = useState(null);
   const all = Object.keys(data.meetings || {}).map(id => ({id, ...data.meetings[id]}));
   useEffect(() => {
     const old = Object.keys(data.meetings || {}).filter(id => !data.meetings[id].pids && data.meetings[id].people);
@@ -7523,11 +7525,18 @@ function MeetingsTab({data, upd, goPerson}) {
   const orgs = [...new Set(all.map(r => r.org).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const nq = pplNorm(q.trim());
   const list = all.filter(r => (!org || r.org === org) && (!nq || pplNorm([r.title, r.org, r.people, mtLinked(r, data).map(p => p.name).join(' '), r.summary, r.next].join(' ')).indexOf(nq) >= 0))
-    .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    .sort((a, b) => {
+      const g = r => sort.k === 'people' ? mtLinked(r, data).map(p => p.name).concat(mtExtras(r)).join(', ') : (r[sort.k] || '');
+      const x = g(a), y = g(b);
+      if (!x && y) return 1; if (x && !y) return -1;
+      return pplNorm(x).localeCompare(pplNorm(y), 'es') * sort.dir || (b.date || '').localeCompare(a.date || '');
+    });
+  const setS = k => setSort(s => s.k === k ? {k, dir:-s.dir} : {k, dir: k === 'date' ? -1 : 1});
+  const arrow = k => sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
   const blank = {id:null, date: todayStr(), org: org || '', people:'', pids:[], title:'', summary:'', next:''};
   const fd = s => s ? s.split('-').reverse().join('/') : '';
   const sm = s => { const t = (s || '').replace(/\s+/g, ' ').trim(); return t.length > 140 ? t.slice(0, 140) + '…' : t; };
-  const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)'};
+  const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)', cursor:'pointer', whiteSpace:'nowrap'};
   const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'top'};
   const ppl = r => <>
     {mtLinked(r, data).map(p => <span key={p.id} onClick={e => { e.stopPropagation(); goPerson(p.id); }} style={{display:'inline-block', background:'var(--brand-soft)', color:'var(--brand)', borderRadius:12, padding:'1px 8px', fontSize:12, marginRight:4, marginBottom:2, cursor:'pointer'}}>{p.name}</span>)}
@@ -7547,15 +7556,15 @@ function MeetingsTab({data, upd, goPerson}) {
       {all.length > 0 && !isMobile && (
         <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'calc(100vh - 215px)', minHeight:200}}>
           <table style={{width:'100%', borderCollapse:'collapse'}}>
-            <thead><tr><th style={th}>Fecha</th><th style={th}>Organización</th><th style={th}>Personas</th><th style={th}>Asunto</th><th style={th}>Resumen</th></tr></thead>
+            <thead><tr><th style={th} onClick={() => setS('date')}>Fecha{arrow('date')}</th><th style={th} onClick={() => setS('org')}>Organización{arrow('org')}</th><th style={{...th, minWidth:220}} onClick={() => setS('people')}>Personas{arrow('people')}</th><th style={th} onClick={() => setS('title')}>Asunto{arrow('title')}</th><th style={th} onClick={() => setS('summary')}>Resumen{arrow('summary')}</th></tr></thead>
             <tbody>
               {list.map(r => (
                 <tr key={r.id} onClick={() => setEdit({...blank, ...r})} style={{cursor:'pointer'}}>
                   <td style={{...td, whiteSpace:'nowrap'}}>{fd(r.date)}</td>
                   <td style={{...td, fontWeight:600}}>{r.org}</td>
-                  <td style={td}>{ppl(r)}</td>
+                  <td style={{...td, minWidth:220}}>{ppl(r)}</td>
                   <td style={td}>{r.title}</td>
-                  <td style={{...td, color:'var(--muted)'}}>{sm(r.summary)}</td>
+                  <td style={{...td, color:'var(--muted)'}} onMouseEnter={r.summary && r.summary.length > 140 ? (e => { const q = e.currentTarget.getBoundingClientRect(); const est = Math.min(window.innerHeight - 16, 28 + (r.summary.length / 52 + (r.summary.split('\n').length)) * 20); const top = Math.max(8, Math.min(q.bottom + 4, window.innerHeight - est - 8)); setHov({text: r.summary, x: Math.max(8, Math.min(q.left, window.innerWidth - 460)), y: top}); }) : undefined} onMouseLeave={() => setHov(null)}>{sm(r.summary)}</td>
                 </tr>
               ))}
             </tbody>
@@ -7573,6 +7582,7 @@ function MeetingsTab({data, upd, goPerson}) {
           {r.summary && <div style={{fontSize:12, color:'var(--text)', marginTop:4}}>{sm(r.summary)}</div>}
         </div>
       ))}
+      {hov && !edit && <div style={{position:'fixed', left:hov.x, top:hov.y, width:440, maxWidth:'calc(100vw - 16px)', maxHeight:'calc(100vh - 16px)', overflow:'hidden', padding:'10px 12px', background:'var(--surface)', color:'var(--text)', fontSize:13, lineHeight:1.5, whiteSpace:'pre-wrap', border:'1px solid var(--border)', borderRadius:8, boxShadow:'0 8px 30px rgba(0,0,0,0.25)', zIndex:40, pointerEvents:'none'}}>{hov.text}</div>}
       {edit && <MeetingModal key={edit.id || 'new'} item={edit} orgs={orgs} data={data} upd={upd} onClose={() => setEdit(null)}/>}
     </div>
   );
