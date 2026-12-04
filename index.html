@@ -6721,7 +6721,7 @@ function BooksTab({data, upd}) {
       )}
       {!all.length && imp == null && <div style={{...S.card, color:'var(--muted)', fontSize:13}}>Aún no hay libros. Pulsa "Importar" o "+ Libro".</div>}
       {all.length > 0 && !isMobile && (
-        <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'72vh'}}>
+        <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'calc(100vh - 215px)', minHeight:300}}>
           <table style={{width:'100%', borderCollapse:'collapse'}}>
             <thead><tr>
               <th style={{...th, cursor:'default'}}></th>
