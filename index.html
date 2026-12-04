@@ -6792,7 +6792,7 @@ function RestModal({rest, zones, cuisines, upd, onClose}) {
   const save = () => {
     if (!f.name.trim()) { alert('Falta el nombre.'); return; }
     const id = f.id || (uid() + uid());
-    const rec = {...f}; delete rec.id;
+    const rec = {...f}; delete rec.id; delete rec.scoreTxt;
     rec.name = rec.name.trim();
     upd(d => { d.rests = d.rests || {}; d.rests[id] = rec; });
     onClose();
@@ -6827,7 +6827,7 @@ function RestModal({rest, zones, cuisines, upd, onClose}) {
           <datalist id="rs-cuis">{cuisines.map(t => <option key={t} value={t}/>)}</datalist>
           <div style={grid('1.2fr 0.8fr 0.8fr 2fr')}>
             {L('Estado', <select value={f.status} onChange={e => set('status', e.target.value)} style={S.inp}>{Object.keys(RS_ST).map(k => <option key={k} value={k}>{RS_ST[k]}</option>)}</select>)}
-            {L('Nota (0-10)', <input type="number" min="0" max="10" step="0.5" value={f.score || ''} onChange={e => set('score', parseFloat(e.target.value) || 0)} style={S.inp}/>)}
+            {L('Nota (0-10)', <input inputMode="decimal" value={f.scoreTxt != null ? f.scoreTxt : (f.score ? String(f.score).replace('.', ',') : '')} onChange={e => { const t = e.target.value; const n = Math.min(10, Math.max(0, parseFloat(t.replace(',', '.')) || 0)); setF(o => ({...o, scoreTxt: t, score: n})); }} placeholder="9,5" style={S.inp}/>)}
             {L('Precio', <select value={f.price || 0} onChange={e => set('price', parseInt(e.target.value))} style={S.inp}><option value={0}>–</option>{[1,2,3,4].map(n => <option key={n} value={n}>{'€'.repeat(n)}</option>)}</select>)}
             {L('Etiquetas (separadas por coma)', <input value={f.tags} onChange={e => set('tags', e.target.value)} placeholder="Lujo, Michelin, Menú diario…" style={S.inp}/>)}
           </div>
