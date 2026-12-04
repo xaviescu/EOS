@@ -6397,24 +6397,63 @@ function rtClean(html) {
   };
   return walk(doc.body).replace(/<p>\s*<\/p>/g, '');
 }
-async function bkFindCover(title, author) {
+const bkTok = x => pplNorm(x).replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(w => w.length > 2);
+const bkSleep = ms => new Promise(r => setTimeout(r, ms));
+async function bkGet(url) {
+  const r = await fetch(url);
+  if (r.status === 429 || r.status === 403) throw new Error('rate');
+  return r.ok ? r.json() : null;
+}
+function bkOk(title, author, rt, ra) {
+  const t = bkTok(title), rk = new Set(bkTok(rt));
+  const sc = t.length ? t.filter(w => rk.has(w)).length / t.length : 0;
+  const last = bkTok(author).slice(-1)[0];
+  const am = !!last && bkTok((ra || []).join(' ')).indexOf(last) >= 0;
+  return sc >= 0.5 || (am && sc >= 0.25);
+}
+async function bkTry(q, title, author) {
   const enc = encodeURIComponent;
-  try {
-    const r = await fetch('https://www.googleapis.com/books/v1/volumes?q=intitle:' + enc(title) + (author ? '+inauthor:' + enc(author) : '') + '&maxResults=3&printType=books&fields=items(volumeInfo(imageLinks))');
-    if (r.ok) {
-      const j = await r.json();
-      const it = (j.items || []).find(x => x.volumeInfo && x.volumeInfo.imageLinks && (x.volumeInfo.imageLinks.thumbnail || x.volumeInfo.imageLinks.smallThumbnail));
-      if (it) return (it.volumeInfo.imageLinks.thumbnail || it.volumeInfo.imageLinks.smallThumbnail).replace(/^http:/, 'https:');
+  const srcs = [
+    async () => {   // Apple Books (muy buena cobertura de libros conocidos)
+      const j = await bkGet('https://itunes.apple.com/search?media=ebook&entity=ebook&limit=6&term=' + enc(q));
+      const it = ((j && j.results) || []).find(x => x.artworkUrl100 && bkOk(title, author, x.trackName, [x.artistName]));
+      return it ? it.artworkUrl100.replace(/\d+x\d+bb/, '400x400bb') : '';
+    },
+    async () => {   // Google Books
+      const j = await bkGet('https://www.googleapis.com/books/v1/volumes?maxResults=6&printType=books&fields=items(volumeInfo(title,authors,imageLinks))&q=' + enc(q));
+      const it = ((j && j.items) || []).find(x => x.volumeInfo && x.volumeInfo.imageLinks && bkOk(title, author, x.volumeInfo.title, x.volumeInfo.authors));
+      const l = it && it.volumeInfo.imageLinks;
+      return l ? (l.thumbnail || l.smallThumbnail || '').replace(/^http:/, 'https:') : '';
+    },
+    async () => {   // Open Library
+      const j = await bkGet('https://openlibrary.org/search.json?limit=6&fields=title,author_name,cover_i&q=' + enc(q));
+      const it = ((j && j.docs) || []).find(x => x.cover_i && bkOk(title, author, x.title, x.author_name));
+      return it ? 'https://covers.openlibrary.org/b/id/' + it.cover_i + '-M.jpg' : '';
     }
-  } catch (e) {}
-  try {
-    const r = await fetch('https://openlibrary.org/search.json?title=' + enc(title) + (author ? '&author=' + enc(author) : '') + '&limit=1&fields=cover_i');
-    if (r.ok) {
-      const j = await r.json();
-      const c = j.docs && j.docs[0] && j.docs[0].cover_i;
-      if (c) return 'https://covers.openlibrary.org/b/id/' + c + '-M.jpg';
-    }
-  } catch (e) {}
+  ];
+  for (const f of srcs) {
+    try { const u = await f(); if (u) return u; }
+    catch (e) { if (e && e.message === 'rate') throw e; }
+    await bkSleep(120);
+  }
+  return '';
+}
+// Prueba varias búsquedas (título+autor, solo título, título corto + apellido) en 3 fuentes. Devuelve la URL o ''.
+async function bkFindCover(title, author) {
+  const short = String(title).split(/[:(\-–.]/)[0].trim();
+  const last = bkTok(author).slice(-1)[0] || '';
+  const variants = [...new Set([title + ' ' + (author || ''), title, short + ' ' + last].map(v => v.trim()).filter(Boolean))];
+  for (const v of variants) {
+    const u = await bkTry(v, title, author);
+    if (u) return u;
+  }
+  return '';
+}
+async function bkFindRetry(title, author) {
+  for (let k = 0; k < 4; k++) {
+    try { return await bkFindCover(title, author); }
+    catch (e) { if (!e || e.message !== 'rate') return ''; await bkSleep(6000 * (k + 1)); }
+  }
   return '';
 }
 function CoverImg({url, w, h, onClick, onEnter, onLeave}) {
@@ -6423,7 +6462,7 @@ function CoverImg({url, w, h, onClick, onEnter, onLeave}) {
   return <img src={url} loading="lazy" onError={() => setBad(true)} onClick={onClick} onMouseEnter={onEnter} onMouseLeave={onLeave}
     style={{width:w, height:h, objectFit:'cover', borderRadius:3, flexShrink:0, display:'block', cursor: onClick ? 'zoom-in' : 'inherit'}}/>;
 }
-function BookModal({book, topics, upd, onClose}) {
+function BookModal({book, topics, upd, onClose, nextN}) {
   const isMobile = useIsMobile();
   const [f, setF] = useState(book);
   const [open, setOpen] = useState(!book.id);
@@ -6457,7 +6496,7 @@ function BookModal({book, topics, upd, onClose}) {
     const id = idRef.current || (uid() + uid());
     const rec = {...f, title: f.title.trim(), summary: sumRef.current};
     delete rec.id;
-    if (!idRef.current && !rec.n) rec.n = String(Date.now() % 100000);
+    if (!idRef.current && !rec.n) rec.n = String(nextN);
     upd(d => { d.books = d.books || {}; d.books[id] = rec; });
     idRef.current = id; setF({...rec, id}); setOpen(false);
   };
@@ -6470,7 +6509,7 @@ function BookModal({book, topics, upd, onClose}) {
   };
   const findCover = async () => {
     setBusyCov(true);
-    const u = await bkFindCover(f.title, f.author);
+    const u = await bkFindRetry(f.title, f.author);
     setBusyCov(false);
     if (!u) { alert('No he encontrado portada. Puedes pegar una URL de imagen a mano.'); return; }
     set('cover', u);
@@ -6551,6 +6590,7 @@ function BooksTab({data, upd}) {
   const [edit, setEdit] = useState(null);
   const [imp, setImp] = useState(null);
   const [cov, setCov] = useState(null);       // progreso de búsqueda de portadas {i, n}
+  const [miss, setMiss] = useState(null);   // títulos sin portada tras la búsqueda
   const [hov, setHov] = useState(null);       // portada ampliada al pasar el ratón {url, x, y}
   const all = Object.keys(data.books || {}).map(id => ({id, ...data.books[id]}));
   const topics = [...new Set(all.map(b => b.topic).filter(Boolean))].sort();
@@ -6564,6 +6604,11 @@ function BooksTab({data, upd}) {
       if (typeof x === 'string') return pplNorm(x).localeCompare(pplNorm(y), 'es') * sort.dir;
       return ((x > y) - (x < y)) * sort.dir || (parseInt(b.n) - parseInt(a.n));
     });
+  useEffect(() => {
+    if (data.booksRenum === 1 || !all.length) return;
+    const ord = all.slice().sort((a, b) => ((a.read || '9999') > (b.read || '9999')) - ((a.read || '9999') < (b.read || '9999')) || ((parseInt(a.n) || 0) - (parseInt(b.n) || 0)) || (a.title > b.title ? 1 : -1));
+    upd(d => { ord.forEach((b, i) => { if (d.books && d.books[b.id]) d.books[b.id].n = String(i + 1); }); d.booksRenum = 1; });
+  }, [all.length, data.booksRenum]);
   const rated = list.filter(b => b.score > 0);
   const avg = rated.length ? (rated.reduce((s, b) => s + b.score, 0) / rated.length).toFixed(1) : '–';
   const setS = k => setSort(s => s.k === k ? {k, dir: -s.dir} : {k, dir: (k === 'read' || k === 'score' || k === 'n') ? -1 : 1});
@@ -6577,19 +6622,21 @@ function BooksTab({data, upd}) {
     setImp(null);
   };
   const findCovers = async () => {
-    const todo = all.filter(b => b.cover === undefined);
-    if (!todo.length) { alert('Todos los libros ya tienen portada (o se buscó sin éxito).'); return; }
-    if (!confirm('Buscar portada para ' + todo.length + ' libros (Google Books / Open Library). Tarda un par de minutos. ¿Seguir?')) return;
-    let batch = {};
+    const todo = all.filter(b => !bkCover(b));
+    if (!todo.length) { alert('Todos los libros ya tienen portada.'); return; }
+    if (!confirm('Buscar portada para ' + todo.length + ' libros (Apple Books, Google Books y Open Library). Puede tardar unos minutos. ¿Seguir?')) return;
+    let batch = {}; const missing = [];
     const flush = () => { const bt = batch; batch = {}; if (Object.keys(bt).length) upd(d => { Object.keys(bt).forEach(id => { if (d.books && d.books[id]) d.books[id].cover = bt[id]; }); }); };
+    setMiss(null);
     for (let i = 0; i < todo.length; i++) {
       setCov({i: i + 1, n: todo.length});
-      const u = await bkFindCover(todo[i].title, todo[i].author);
+      const u = await bkFindRetry(todo[i].title, todo[i].author);
       batch[todo[i].id] = u || 'none';
+      if (!u) missing.push(todo[i].title + ' — ' + todo[i].author);
       if (Object.keys(batch).length >= 10) flush();
-      await new Promise(r => setTimeout(r, 250));
+      await bkSleep(300);
     }
-    flush(); setCov(null);
+    flush(); setCov(null); setMiss(missing);
   };
   const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, cursor:'pointer', whiteSpace:'nowrap', borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)'};
   const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'middle'};
@@ -6607,6 +6654,15 @@ function BooksTab({data, upd}) {
         {!isMobile && <Btn v="sec" onClick={findCovers} disabled={!!cov} style={{fontSize:12, padding:'6px 14px'}}>{cov ? 'Portadas ' + cov.i + '/' + cov.n : 'Buscar portadas'}</Btn>}
         <span style={{fontSize:12, color:'var(--muted)'}}>{list.length}/{all.length} libros · nota media {avg}{topic || nq ? ' (selección)' : ''}</span>
       </div>
+      {miss && (
+        <div style={{...S.card, marginBottom:12}}>
+          <div style={{display:'flex', justifyContent:'space-between', fontSize:13, color:'var(--text)', marginBottom:6}}>
+            <span>{miss.length ? 'Sin portada (' + miss.length + '). Si quieres, pásame esta lista o ajusta el título/autor en la ficha:' : 'Todas las portadas encontradas.'}</span>
+            <span onClick={() => setMiss(null)} style={{cursor:'pointer', color:'var(--muted)'}}>✕</span>
+          </div>
+          {miss.length > 0 && <div style={{maxHeight:180, overflowY:'auto', fontSize:12, color:'var(--muted)', lineHeight:1.6}}>{miss.map((m, i) => <div key={i}>{m}</div>)}</div>}
+        </div>
+      )}
       {imp != null && (
         <div style={{...S.card, marginBottom:12}}>
           <div style={{fontSize:13, color:'var(--muted)', marginBottom:8}}>Pega aquí la tabla de OneNote (columnas: #, Code, Book, Author, Read, Summary, Format, Paper, Score, Topic, Comments).</div>
@@ -6666,7 +6722,7 @@ function BooksTab({data, upd}) {
         </div>
       )}
       {hov && !edit && <img src={hov.url} style={{position:'fixed', left:hov.x, top:hov.y, width:150, height:225, objectFit:'cover', borderRadius:6, boxShadow:'0 8px 30px rgba(0,0,0,0.35)', zIndex:40, pointerEvents:'none', background:'var(--surface)'}}/>}
-      {edit && <BookModal key={edit.id || 'new'} book={edit} topics={topics} upd={upd} onClose={() => setEdit(null)}/>}
+      {edit && <BookModal key={edit.id || 'new'} book={edit} topics={topics} upd={upd} onClose={() => setEdit(null)} nextN={1 + Math.max(0, ...all.map(b => parseInt(b.n) || 0))}/>}
     </div>
   );
 }
