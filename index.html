@@ -2947,6 +2947,14 @@ function BackupManager({dRef, cryptoKey, open, onClose, onRestore}) {
               <div onClick={onClose} style={isMobile ? {cursor:'pointer', color:'var(--brand)', fontSize:15, fontWeight:600, padding:'12px 4px', order:-1} : {cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>{isMobile ? '‹ Atrás' : '✕'}</div>
             </div>
             <div style={{padding:'14px 18px', overflowY:'auto', flex:1, fontSize:13, color:'var(--text)'}}>
+              <div style={{background:'var(--surface-alt)', border:'1px solid var(--border)', borderRadius:8, padding:'12px 14px', marginBottom:14, lineHeight:1.55}}>
+                <div style={{fontWeight:600, marginBottom:6}}>Qué se hace y dónde se guarda</div>
+                <div><b>Tus datos (día a día):</b> se guardan solos, cifrados con tu PIN, en la nube (Supabase). Así los ves igual en el ordenador y en el móvil.</div>
+                <div><b>Copia de seguridad:</b> un archivo cifrado con tu PIN en la carpeta de OneDrive que elijas aquí abajo. Se hace sola una vez al día, al abrir la app en el ordenador (Chrome o Edge).</div>
+                <div><b>Cuántas se guardan:</b> 7 diarias, 4 semanales y 12 mensuales. Las más antiguas se borran solas.</div>
+                <div><b>Restaurar:</b> sustituye los datos actuales por los de la copia elegida. Usa antes "Comprobar" para ver qué contiene.</div>
+                <div><b>Código de la app:</b> está en GitHub (xaviescu/EOS), sin ningún dato personal.</div>
+              </div>
               {!supported && <div>Las copias automáticas a carpeta solo funcionan en Chrome o Edge en el ordenador. En el móvil no hacen falta: las hace el ordenador. Aquí puedes usar "Exportar backup" del menú.</div>}
               {supported && !dir && (
                 <div>
