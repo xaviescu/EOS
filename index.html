@@ -656,7 +656,8 @@ const INIT = {
   yearRocks: {},
   people: {},
   gifts: {},
-  books: {}
+  books: {},
+  rests: {}
 };
 
 const ensureQ = (d, qk) => {
@@ -1652,6 +1653,8 @@ function Icon({name, size}) {
     gifts: <g><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v8a1 1 0 001 1h12a1 1 0 001-1v-8"/><path d="M7.5 8a2.5 2.5 0 010-5C10 3 12 8 12 8M16.5 8a2.5 2.5 0 000-5C14 3 12 8 12 8"/></g>,
     // Books — libro abierto
     books: <g><path d="M2 5a2 2 0 012-2h6a2 2 0 012 2v15a2 2 0 00-2-2H2z"/><path d="M22 5a2 2 0 00-2-2h-6a2 2 0 00-2 2v15a2 2 0 012-2h8z"/></g>,
+    // Restaurantes — cubiertos
+    rests: <g><path d="M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10"/><path d="M17 21V3c-2.5 1.5-4 4.5-4 8h4"/></g>,
     // Rocks — mountain
     rocks_all: <g><path d="M3 20l6-11 4 6 3-4 5 9z"/><path d="M13 15l-4 5"/></g>,
     // Projects — capas
@@ -3043,7 +3046,8 @@ function App({bundle, onLogout}) {
       ['futbol','Fútbol'],
       ['people','People'],
       ['gifts','Regalos'],
-      ['books','Books']
+      ['books','Books'],
+      ['rests','Restaurantes']
     ]}
   ];
   const GNAV_FLAT = GNAV.flatMap(s => s.items);
@@ -3253,6 +3257,7 @@ function App({bundle, onLogout}) {
           {tab === 'people' && <PeopleTab data={d} upd={upd}/>}
           {tab === 'gifts' && <PeopleTab data={d} upd={upd} mode="gifts"/>}
           {tab === 'books' && <BooksTab data={d} upd={upd}/>}
+          {tab === 'rests' && <RestTab data={d} upd={upd}/>}
           {tab === 'rocks_all' && <RocksTab data={d} upd={upd}/>}
           {tab === 'projects' && <ProjectsTab data={d} upd={upd}/>}
           {tab === 'scorecard' && <ScorecardTab data={d} upd={upd}/>}
@@ -6285,7 +6290,7 @@ function PeopleTab({data, upd, mode}) {
       )}
       <div style={{display:'grid', gridTemplateColumns: isMobile ? '1fr' : '280px 1fr', gap:16, alignItems:'start'}}>
         {showList && (
-          <div style={{...S.card, padding:'8px 0', maxHeight: isMobile ? 'none' : '70vh', overflowY:'auto', marginBottom:0}}>
+          <div style={{...S.card, padding:'8px 0', maxHeight: isMobile ? 'none' : 'calc(100dvh - 150px)', overflowY:'auto', marginBottom:0}}>
             {!all.length && <div style={{padding:'12px 16px', color:'var(--muted)', fontSize:13}}>Aún no hay fichas. Pulsa "Importar" o "+".</div>}
             {all.length > 0 && !list.length && <div style={{padding:'12px 16px', color:'var(--muted)', fontSize:13}}>Sin resultados.</div>}
             {letters.map(g => (
@@ -6721,7 +6726,7 @@ function BooksTab({data, upd}) {
       )}
       {!all.length && imp == null && <div style={{...S.card, color:'var(--muted)', fontSize:13}}>Aún no hay libros. Pulsa "Importar" o "+ Libro".</div>}
       {all.length > 0 && !isMobile && (
-        <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'calc(100vh - 215px)', minHeight:300}}>
+        <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'calc(100dvh - 170px)', minHeight:300}}>
           <table style={{width:'100%', borderCollapse:'collapse'}}>
             <thead><tr>
               <th style={{...th, cursor:'default'}}></th>
@@ -6768,6 +6773,207 @@ function BooksTab({data, upd}) {
       )}
       {hov && !edit && <img src={hov.url} style={{position:'fixed', left:hov.x, top:hov.y, width:150, height:225, objectFit:'cover', borderRadius:6, boxShadow:'0 8px 30px rgba(0,0,0,0.35)', zIndex:40, pointerEvents:'none', background:'var(--surface)'}}/>}
       {edit && <BookModal key={edit.id || 'new'} book={edit} topics={topics} upd={upd} onClose={() => setEdit(null)} nextN={1 + Math.max(0, ...all.map(b => parseInt(b.n) || 0))}/>}
+    </div>
+  );
+}
+
+// Restaurantes: data.rests = {id: {name, zone, status:'T'|'V'|'R', cuisine, score (0-10), price (1-4), url, addr, closed ('1'=lun…'7'=dom), tags (coma), notes, stops (una parada por línea)}}
+const RS_ST = {T:'Por visitar', V:'Visitado', R:'Recomendado'};
+const RS_DAYS = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+const rsMap = r => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((r.addr || (r.name + ' ' + (r.zone || ''))).trim());
+const rsPrice = p => p ? '€'.repeat(p) : '';
+const rsScore = s => s ? String(s).replace('.', ',') : '';
+const rsTags = r => String(r.tags || '').split(',').map(t => t.trim()).filter(Boolean);
+
+function RestModal({rest, zones, cuisines, upd, onClose}) {
+  const isMobile = useIsMobile();
+  const [f, setF] = useState(rest);
+  const set = (k, v) => setF(o => ({...o, [k]: v}));
+  const save = () => {
+    if (!f.name.trim()) { alert('Falta el nombre.'); return; }
+    const id = f.id || (uid() + uid());
+    const rec = {...f}; delete rec.id;
+    rec.name = rec.name.trim();
+    upd(d => { d.rests = d.rests || {}; d.rests[id] = rec; });
+    onClose();
+  };
+  const del = () => {
+    if (!f.id || !confirm('¿Borrar este restaurante?')) return;
+    upd(d => { if (d.rests) delete d.rests[f.id]; });
+    onClose();
+  };
+  const L = (label, el) => <div style={{marginBottom:8, minWidth:0}}><label style={S.lbl}>{label}</label>{el}</div>;
+  const grid = (cols) => ({display:'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : cols, gap:'0 10px'});
+  const stops = String(f.stops || '').split('\n').map(x => x.trim()).filter(Boolean);
+  return (
+    <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 'env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0' : 16, boxSizing:'border-box'}}>
+      <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:760, height: isMobile ? '100%' : 'auto', maxHeight: isMobile ? '100%' : '92vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
+        <div style={{display:'flex', gap:12, alignItems:'center', padding:'14px 18px', borderBottom:'1px solid var(--border)'}}>
+          <div style={{flex:1, minWidth:0}}>
+            <div style={{fontSize:17, fontWeight:600, color:'var(--text)'}}>{f.name || 'Nuevo restaurante'}</div>
+            <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{[f.zone, f.cuisine, f.score ? rsScore(f.score) + '/10' : '', rsPrice(f.price)].filter(Boolean).join(' · ')}</div>
+          </div>
+          {(f.name || f.addr) && <a href={rsMap(f)} target="_blank" rel="noopener" style={{fontSize:12, color:'var(--brand)', textDecoration:'none', whiteSpace:'nowrap'}}>Mapa ↗</a>}
+          {f.url && <a href={f.url} target="_blank" rel="noopener" style={{fontSize:12, color:'var(--brand)', textDecoration:'none', whiteSpace:'nowrap'}}>Web ↗</a>}
+          <div onClick={onClose} style={{cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>✕</div>
+        </div>
+        <div style={{padding:'12px 18px', overflowY:'auto', flex:1}}>
+          <div style={grid('2fr 1.2fr 1.2fr')}>
+            {L('Nombre', <input value={f.name} onChange={e => set('name', e.target.value)} style={S.inp} autoFocus={!f.id}/>)}
+            {L('Zona', <input list="rs-zones" value={f.zone} onChange={e => set('zone', e.target.value)} style={S.inp}/>)}
+            {L('Cocina', <input list="rs-cuis" value={f.cuisine} onChange={e => set('cuisine', e.target.value)} style={S.inp}/>)}
+          </div>
+          <datalist id="rs-zones">{zones.map(t => <option key={t} value={t}/>)}</datalist>
+          <datalist id="rs-cuis">{cuisines.map(t => <option key={t} value={t}/>)}</datalist>
+          <div style={grid('1.2fr 0.8fr 0.8fr 2fr')}>
+            {L('Estado', <select value={f.status} onChange={e => set('status', e.target.value)} style={S.inp}>{Object.keys(RS_ST).map(k => <option key={k} value={k}>{RS_ST[k]}</option>)}</select>)}
+            {L('Nota (0-10)', <input type="number" min="0" max="10" step="0.5" value={f.score || ''} onChange={e => set('score', parseFloat(e.target.value) || 0)} style={S.inp}/>)}
+            {L('Precio', <select value={f.price || 0} onChange={e => set('price', parseInt(e.target.value))} style={S.inp}><option value={0}>–</option>{[1,2,3,4].map(n => <option key={n} value={n}>{'€'.repeat(n)}</option>)}</select>)}
+            {L('Etiquetas (separadas por coma)', <input value={f.tags} onChange={e => set('tags', e.target.value)} placeholder="Lujo, Michelin, Menú diario…" style={S.inp}/>)}
+          </div>
+          <div style={grid('1fr 1fr')}>
+            {L('Web', <input value={f.url} onChange={e => set('url', e.target.value)} placeholder="https://…" style={S.inp}/>)}
+            {L('Dirección (opcional, mejora el mapa)', <input value={f.addr} onChange={e => set('addr', e.target.value)} style={S.inp}/>)}
+          </div>
+          {L('Días que cierra', (
+            <div style={{display:'flex', gap:6, flexWrap:'wrap'}}>
+              {RS_DAYS.map((dn, i) => {
+                const on = String(f.closed || '').indexOf(String(i + 1)) >= 0;
+                return <button key={dn} onClick={() => { const s = new Set(String(f.closed || '').split('').filter(Boolean)); s.has(String(i + 1)) ? s.delete(String(i + 1)) : s.add(String(i + 1)); set('closed', [...s].sort().join('')); }}
+                  style={{border:'1px solid ' + (on ? 'var(--brand)' : 'var(--border)'), background: on ? 'var(--brand)' : 'var(--surface)', color: on ? '#fff' : 'var(--text)', borderRadius:4, padding:'4px 10px', fontSize:12.5, cursor:'pointer'}}>{dn}</button>;
+              })}
+            </div>))}
+          {L('Notas (platos, menú, quién lo recomendó…)', <textarea value={f.notes} onChange={e => set('notes', e.target.value)} style={{...S.ta, minHeight:70}}/>)}
+          {L('Ruta (una parada por línea, en orden: «Bar — tapa»). Opcional', <textarea value={f.stops} onChange={e => set('stops', e.target.value)} style={{...S.ta, minHeight:70}} placeholder="Gandarias — todo"/>)}
+          {stops.length > 0 && (
+            <ol style={{margin:'0 0 8px', paddingLeft:22, fontSize:13, color:'var(--text)', lineHeight:1.7}}>
+              {stops.map((s, i) => <li key={i}>{s}</li>)}
+            </ol>
+          )}
+        </div>
+        <div style={{display:'flex', gap:8, justifyContent:'space-between', padding:'10px 18px', borderTop:'1px solid var(--border)'}}>
+          <Btn onClick={save}>Guardar</Btn>
+          {f.id && <Btn v="sec" onClick={del}>Borrar</Btn>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RestTab({data, upd}) {
+  const isMobile = useIsMobile();
+  const [q, setQ] = useState('');
+  const [zone, setZone] = useState('');
+  const [st, setSt] = useState('');
+  const [cui, setCui] = useState('');
+  const [pr, setPr] = useState('');
+  const [tag, setTag] = useState('');
+  const [openOn, setOpenOn] = useState('');
+  const [sort, setSort] = useState({k:'score', dir:-1});
+  const [edit, setEdit] = useState(null);
+  const [imp, setImp] = useState(null);
+  const all = Object.keys(data.rests || {}).map(id => ({id, ...data.rests[id]}));
+  const zones = [...new Set(all.map(r => r.zone).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const cuisines = [...new Set(all.map(r => r.cuisine).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const tags = [...new Set(all.flatMap(rsTags))].sort((a, b) => a.localeCompare(b, 'es'));
+  const nq = pplNorm(q.trim());
+  const list = all.filter(r => (!zone || r.zone === zone) && (!st || r.status === st) && (!cui || r.cuisine === cui) &&
+    (!pr || r.price === parseInt(pr)) && (!tag || rsTags(r).indexOf(tag) >= 0) &&
+    (!openOn || String(r.closed || '').indexOf(openOn) < 0) &&
+    (!nq || pplNorm([r.name, r.zone, r.cuisine, r.tags, r.notes, r.stops].join(' ')).indexOf(nq) >= 0))
+    .sort((a, b) => {
+      const k = sort.k;
+      let x = a[k], y = b[k];
+      if (k === 'score' || k === 'price') { x = x || 0; y = y || 0; }
+      if (typeof x === 'string' || typeof y === 'string') return pplNorm(x || '').localeCompare(pplNorm(y || ''), 'es') * sort.dir;
+      return ((x > y) - (x < y)) * sort.dir || pplNorm(a.name).localeCompare(pplNorm(b.name), 'es');
+    });
+  const rated = list.filter(r => r.score > 0);
+  const avg = rated.length ? (rated.reduce((s, r) => s + r.score, 0) / rated.length).toFixed(1).replace('.', ',') : '–';
+  const setS = k => setSort(s => s.k === k ? {k, dir:-s.dir} : {k, dir:(k === 'score' || k === 'price') ? -1 : 1});
+  const arrow = k => sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
+  let preview = [];
+  if (imp != null && imp.trim()) { try { const j = JSON.parse(imp); preview = Array.isArray(j) ? j.filter(x => x && x.name) : []; } catch (e) { preview = []; } }
+  const doImport = () => {
+    const have = {}; all.forEach(r => { have[pplNorm(r.name) + '|' + pplNorm(r.zone || '')] = 1; });
+    const fresh = preview.filter(r => !have[pplNorm(r.name) + '|' + pplNorm(r.zone || '')]);
+    upd(d => { d.rests = d.rests || {}; fresh.forEach(r => { d.rests[uid() + uid()] = r; }); });
+    alert(fresh.length + ' restaurantes añadidos' + (preview.length - fresh.length ? ' (' + (preview.length - fresh.length) + ' ya existían)' : ''));
+    setImp(null);
+  };
+  const blank = {id:null, name:'', zone: zone || '', status: st || 'T', cuisine:'', score:0, price:0, url:'', addr:'', closed:'', tags:'', notes:'', stops:''};
+  const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, cursor:'pointer', whiteSpace:'nowrap', borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)'};
+  const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'middle'};
+  const sel = {...S.inp, width:'auto'};
+  const chip = r => <span style={{fontSize:11, color:'var(--muted)'}}>{r.status === 'T' ? 'Por visitar' : r.status === 'R' ? 'Recomendado' : ''}</span>;
+  return (
+    <div>
+      <PageTitle icon="rests">Restaurantes</PageTitle>
+      <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:12}}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar nombre, zona, cocina, notas…" style={{...S.inp, flex:1, minWidth:160, maxWidth:300}}/>
+        <select value={st} onChange={e => setSt(e.target.value)} style={sel}><option value="">Todos los estados</option>{Object.keys(RS_ST).map(k => <option key={k} value={k}>{RS_ST[k]}</option>)}</select>
+        <select value={zone} onChange={e => setZone(e.target.value)} style={sel}><option value="">Todas las zonas</option>{zones.map(t => <option key={t} value={t}>{t}</option>)}</select>
+        <select value={cui} onChange={e => setCui(e.target.value)} style={sel}><option value="">Toda cocina</option>{cuisines.map(t => <option key={t} value={t}>{t}</option>)}</select>
+        <select value={pr} onChange={e => setPr(e.target.value)} style={sel}><option value="">Todo precio</option>{[1,2,3,4].map(n => <option key={n} value={n}>{'€'.repeat(n)}</option>)}</select>
+        {tags.length > 0 && <select value={tag} onChange={e => setTag(e.target.value)} style={sel}><option value="">Todas las etiquetas</option>{tags.map(t => <option key={t} value={t}>{t}</option>)}</select>}
+        <select value={openOn} onChange={e => setOpenOn(e.target.value)} style={sel} title="Excluye los que tienes marcados como cerrados ese día"><option value="">Abierto cualquier día</option>{RS_DAYS.map((dn, i) => <option key={dn} value={i + 1}>Abierto {dn}</option>)}</select>
+        <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Restaurante</Btn>
+        <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
+        <span style={{fontSize:12, color:'var(--muted)'}}>{list.length}/{all.length} · nota media {avg}</span>
+      </div>
+      {imp != null && (
+        <div style={{...S.card, marginBottom:12}}>
+          <div style={{fontSize:13, color:'var(--muted)', marginBottom:8}}>Pega un JSON (lista de restaurantes con name, zone, status, cuisine, score, price, url, closed, tags, notes, stops).</div>
+          <textarea value={imp} onChange={e => setImp(e.target.value)} style={{...S.ta, minHeight:140}}/>
+          <div style={{display:'flex', gap:8, alignItems:'center', marginTop:8, flexWrap:'wrap'}}>
+            <Btn onClick={doImport} disabled={!preview.length}>Importar {preview.length} restaurantes</Btn>
+            <Btn v="sec" onClick={() => setImp(null)}>Cancelar</Btn>
+          </div>
+        </div>
+      )}
+      {!all.length && imp == null && <div style={{...S.card, color:'var(--muted)', fontSize:13}}>Aún no hay restaurantes. Pulsa "+ Restaurante" o "Importar".</div>}
+      {all.length > 0 && !isMobile && (
+        <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'calc(100vh - 215px)', minHeight:300}}>
+          <table style={{width:'100%', borderCollapse:'collapse'}}>
+            <thead><tr>
+              <th style={th} onClick={() => setS('name')}>Restaurante{arrow('name')}</th>
+              <th style={th} onClick={() => setS('zone')}>Zona{arrow('zone')}</th>
+              <th style={th} onClick={() => setS('cuisine')}>Cocina{arrow('cuisine')}</th>
+              <th style={th} onClick={() => setS('score')}>Nota{arrow('score')}</th>
+              <th style={th} onClick={() => setS('price')}>€{arrow('price')}</th>
+              <th style={th} onClick={() => setS('status')}>Estado{arrow('status')}</th>
+              <th style={{...th, cursor:'default'}}>Etiquetas</th>
+            </tr></thead>
+            <tbody>
+              {list.map(r => (
+                <tr key={r.id} onClick={() => setEdit({...blank, ...r})} style={{cursor:'pointer'}}>
+                  <td style={{...td, fontWeight:600}}>{r.name}{r.stops ? <span style={{color:'var(--brand)', fontWeight:400}}> · ruta</span> : null}</td>
+                  <td style={td}>{r.zone}</td>
+                  <td style={td}>{r.cuisine}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) + '/10' : ''}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{rsPrice(r.price)}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{RS_ST[r.status] || ''}</td>
+                  <td style={{...td, color:'var(--muted)', fontSize:12}}>{rsTags(r).join(', ')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {all.length > 0 && isMobile && (
+        <div>
+          {list.map(r => (
+            <div key={r.id} onClick={() => setEdit({...blank, ...r})} style={{...S.card, padding:'10px 12px', marginBottom:8}}>
+              <div style={{display:'flex', justifyContent:'space-between', gap:8}}>
+                <div style={{fontWeight:600, fontSize:14, color:'var(--text)'}}>{r.name}</div>
+                <div style={{fontSize:13, color:'var(--text)', whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) + '/10' : ''} {rsPrice(r.price)}</div>
+              </div>
+              <div style={{fontSize:12, color:'var(--muted)', marginTop:3}}>{[r.zone, r.cuisine, RS_ST[r.status], r.stops ? 'ruta' : ''].filter(Boolean).join(' · ')}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {edit && <RestModal key={edit.id || 'new'} rest={edit} zones={zones} cuisines={cuisines} upd={upd} onClose={() => setEdit(null)}/>}
     </div>
   );
 }
