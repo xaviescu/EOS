@@ -6314,7 +6314,7 @@ function PeopleTab({data, upd, mode}) {
                 <div style={{display:'flex', justifyContent:'space-between', alignItems:'center', gap:8, marginBottom:10}}>
                   <h3 style={{margin:0, fontSize:18, fontWeight:600, color:'var(--text)'}}>{cur.name}</h3>
                   <div style={{display:'flex', gap:6, flexShrink:0}}>
-                    <Btn v="sec" onClick={() => setEdit({id:cur.id, name:cur.name, text:cur.text})} style={{fontSize:12, padding:'6px 12px'}}>Editar</Btn>
+                    <Btn v="sec" onClick={() => setEdit({id:cur.id, name:cur.name, text: isG ? giftLines(pplLines(cur.text)).map(x => '  '.repeat(x.lvl) + (x.bullet ? '- ' : '') + x.t).join('\n') : cur.text})} style={{fontSize:12, padding:'6px 12px'}}>Editar</Btn>
                     <Btn v="sec" onClick={() => delPerson(cur.id)} style={{fontSize:12, padding:'6px 12px'}}>Borrar</Btn>
                   </div>
                 </div>
