@@ -7904,6 +7904,20 @@ function DrinksTab({data, upd, go}) {
         }));
       });
     }
+    if (!(data.seedDone || {}).drinks202612j && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612j) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612j = 1; d.drinks = d.drinks || {};
+        [
+          {"name": "Lavia", "cat": "Vino", "style": "Tinto Crianza", "maker": "Bodega Lavia", "origin": "Bullas", "year": "2010", "abv": 14.5,
+           "grapes": "Monastrell, Syrah", "price": 11, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas, caza, quesos curados", "rebuy": "",
+           "photo": "https://www.vinosbarcelona.com/images/stories/virtuemart/product/vino-lavia.png", "url": "https://www.vinosbarcelona.com/color/vinos-tintos/vino-lavia-2010-detail.html", "notes": "Peñín 93. Precio de tienda online (otra añada); aproximado."},
+          {"name": "Finca El Recreo Reserva", "cat": "Vino", "style": "Tinto Reserva", "maker": "Finca El Recreo", "origin": "Rioja", "year": "2014", "abv": 14,
+           "grapes": "Tempranillo", "price": 0, "score": 0, "status": "T", "where": "", "pairing": "Ternera, cordero, aves", "rebuy": "",
+           "photo": "https://images.vivino.com/thumbs/UR8MUqapQ6S4eTJZQvfiyw_pb_x600.png", "url": "https://www.vivino.com/es/finca-el-recreo-reserva/w/7522873", "notes": "Vivino 4,0. Precio por completar."}
+        ].forEach(r => { if (!Object.keys(d.drinks).some(id => pplNorm(d.drinks[id].name || '') === pplNorm(r.name) && String(d.drinks[id].year || '') === r.year)) d.drinks[uid() + uid()] = r; });
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
