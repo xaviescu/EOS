@@ -7030,7 +7030,7 @@ const DR_STYLES = {
   'Whisky': ['Single malt', 'Blended', 'Bourbon', 'Irlandés', 'Japonés'],
   'Ginebra': ['London Dry', 'Premium', 'Aromatizada']
 };
-const drPrice = p => p ? String(p).replace('.', ',') + ' €' : '';
+const drPrice = p => p ? String(Math.round(p)) + ' €' : '';
 const drKey = r => (r.cat || '') + '|' + (r.name || '');
 const drSeed = [
   {name:'Valtravieso', photo:'https://valtravieso.com/wp-content/uploads/2025/07/Valtravieso_crianza22-consumo-1024x912.webp', cat:'Vino', style:'Tinto', maker:'Valtravieso', origin:'Ribera del Duero', year:'', abv:14.5, grapes:'Tempranillo, Cabernet Sauvignon, Merlot', price:27, score:8, status:'V', pairing:'Carnes rojas, asados, guisos y quesos curados', url:'https://valtravieso.com/es/vinos/crianza/', notes:'Info web (Crianza): viñedos de páramo a ~900 m. 12 meses en barrica de roble francés (y algo de americano). Servir a 14-16 °C.'},
@@ -7093,6 +7093,7 @@ function DrinkModal({item, origins, styles, makers, upd, onClose}) {
     const id = f.id || (uid() + uid());
     const rec = {...f}; delete rec.id; delete rec.scoreTxt; delete rec.priceTxt;
     rec.name = rec.name.trim();
+    rec.price = Math.round(rec.price || 0);
     upd(d => { d.drinks = d.drinks || {}; d.drinks[id] = rec; });
     onClose();
   };
@@ -7230,7 +7231,7 @@ function DrImport({data, upd, onClose, onResult}) {
       if (!m) throw new Error('No pude extraer los datos. Prueba con otro dato o una foto más clara.');
       const o = JSON.parse(m[0]);
       const rec = {name: String(o.name || '').trim(), cat: DR_CATS.indexOf(o.cat) >= 0 ? o.cat : 'Otro', style: o.style || '', maker: o.maker || '', origin: o.origin || '',
-        year: o.year ? String(o.year) : '', abv: parseFloat(o.abv) || 0, grapes: o.grapes || '', price: parseFloat(o.price) || 0, score: 0, status: 'T', where: '',
+        year: o.year ? String(o.year) : '', abv: parseFloat(o.abv) || 0, grapes: o.grapes || '', price: Math.round(parseFloat(o.price) || 0), score: 0, status: 'T', where: '',
         pairing: o.pairing || '', rebuy: '', photo: '', url: o.url || (mode === 'web' ? txt.trim() : ''), notes: o.notes || ''};
       if (mode === 'foto') drShrinkURL(img, p => { rec.photo = p; onResult(rec); });
       else { rec.photo = /^https?:\/\//.test(o.photo || '') ? o.photo : ''; onResult(rec); }
@@ -7293,6 +7294,8 @@ function DrinksTab({data, upd}) {
     const PR = {"Macán": 90, "Marqués de Riscal Reserva Edición Especial Risk All": 19.9, "XR de Marqués de Riscal": 28, "Finca Torrea": 34, "Arienzo": 9, "Matsu El Pícaro": 9, "Matsu El Recio": 17, "Matsu El Viejo": 33, "Matsu La Jefa": 20, "Matsu La Moza": 10, "El Águila Sin Filtrar": 0.9, "Johnnie Walker Red Label": 15, "Johnnie Walker Red Soul": 16, "Johnnie Walker Black Label": 28, "Johnnie Walker Double Black": 35, "Johnnie Walker Green Label": 60, "Johnnie Walker Gold Label Reserve": 45, "Johnnie Walker Blue Label": 190};
     const nop = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].price && PR[data.drinks[id].name]);
     if (nop.length) upd(d => { nop.forEach(id => { const r = d.drinks && d.drinks[id]; if (r && !r.price && PR[r.name]) { r.price = PR[r.name]; r.priceTxt = undefined; } }); });
+    const dec = Object.keys(data.drinks || {}).filter(id => data.drinks[id].price % 1 !== 0);
+    if (dec.length) upd(d => { dec.forEach(id => { if (d.drinks && d.drinks[id]) { d.drinks[id].price = Math.round(d.drinks[id].price); d.drinks[id].priceTxt = undefined; } }); });
     const bad = Object.keys(data.drinks || {}).filter(id => data.drinks[id].name === 'Petit Saó' && data.drinks[id].origin === 'Lleida (Cataluña)');
     if (bad.length) upd(d => { bad.forEach(id => { if (d.drinks && d.drinks[id]) d.drinks[id].origin = 'Costers del Segre'; }); });
     const miss = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && drSeed.concat(drSeed2).some(x => x.name === data.drinks[id].name && x.photo));
