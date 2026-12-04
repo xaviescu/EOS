@@ -279,7 +279,7 @@
     to{opacity:1; transform:translateY(0);}
   }
   .inline-form-anim{animation: slideIn .18s ease-out;}
-.rich ul,.rich ol{padding-left:26px;margin:6px 0}.rich li{margin:2px 0}.rich h2{font-size:21px;font-weight:700;margin:18px 0 6px}.rich h3{font-size:16.5px;font-weight:700;margin:14px 0 4px}.rich blockquote{margin:6px 0 6px 28px;padding:0;border:0}.rich p{margin:6px 0}
+.rich ul,.rich ol{padding-left:26px;margin:6px 0}.rich li{margin:2px 0}.rich h2{font-size:21px;font-weight:700;margin:18px 0 6px}.rich h3{font-size:16.5px;font-weight:700;margin:14px 0 4px}.rich blockquote{margin:6px 0 6px 28px;padding:0;border:0}.rich p{margin:6px 0}.rich{overflow-wrap:anywhere;word-break:break-word;max-width:100%;min-width:0;white-space:normal}.rich *{max-width:100%}
 </style>
 <script>
   // Anti-flash: apply saved theme before React mounts.
@@ -6675,7 +6675,7 @@ function BookModal({book, topics, upd, onClose, nextN}) {
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('removeFormat'); }}>Limpiar</button>
           </div>
           <div ref={edRef} className="rich" contentEditable suppressContentEditableWarning onInput={onInput} onPaste={onPaste}
-            style={{flex:1, minHeight:200, overflowY:'auto', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', outline:'none', background:'var(--surface)'}}/>
+            style={{flex:1, minHeight:200, minWidth:0, maxWidth:'100%', overflowY:'auto', overflowX:'hidden', touchAction:'pan-y', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', outline:'none', background:'var(--surface)'}}/>
         </div>
       </div>
     </div>
@@ -7456,7 +7456,7 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
     if (id) upd(d => { if (d.meetings && d.meetings[id]) d.meetings[id].summary = sumRef.current; });
   };
   useEffect(() => {
-    const v = sumRef.current;
+    const v = String(sumRef.current || '').replace(/\u00a0|&nbsp;/g, ' ');
     if (edRef.current) edRef.current.innerHTML = /<[a-z]/i.test(v) ? v : rtFromPlain(v);
     return () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; commit(); } };
   }, []);
@@ -7589,7 +7589,7 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('removeFormat'); }}>Limpiar</button>
           </div>
           <div ref={edRef} className="rich" contentEditable suppressContentEditableWarning onInput={onInput} onPaste={onPaste}
-            style={{flex:1, minHeight:200, overflowY:'auto', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', outline:'none', background:'var(--surface)'}}/>
+            style={{flex:1, minHeight:200, minWidth:0, maxWidth:'100%', overflowY:'auto', overflowX:'hidden', touchAction:'pan-y', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', outline:'none', background:'var(--surface)'}}/>
         </div>
       </div>
     </div>
