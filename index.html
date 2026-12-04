@@ -276,7 +276,7 @@
     to{opacity:1; transform:translateY(0);}
   }
   .inline-form-anim{animation: slideIn .18s ease-out;}
-.rich ul,.rich ol{padding-left:26px;margin:6px 0}.rich li{margin:2px 0}.rich h3{font-size:16px;font-weight:700;margin:14px 0 4px}.rich p{margin:6px 0}
+.rich ul,.rich ol{padding-left:26px;margin:6px 0}.rich li{margin:2px 0}.rich h2{font-size:21px;font-weight:700;margin:18px 0 6px}.rich h3{font-size:16.5px;font-weight:700;margin:14px 0 4px}.rich blockquote{margin:6px 0 6px 28px;padding:0;border:0}.rich p{margin:6px 0}
 </style>
 <script>
   // Anti-flash: apply saved theme before React mounts.
@@ -6405,7 +6405,8 @@ function rtClean(html) {
       return '<li' + (v0 && /^\d+$/.test(v0) ? ' value="' + v0 + '"' : '') + '>' + out.replace(/<\/?p>/g, '') + '</li>';
     }
     if (tag === 'br') return '<br>';
-    if (/^h[1-6]$/.test(tag)) return out.trim() ? '<h3>' + out.replace(/<\/?p>/g, '') + '</h3>' : '';
+    if (/^h[1-6]$/.test(tag)) { const hh = /^h[12]$/.test(tag) ? 'h2' : 'h3'; return out.trim() ? '<' + hh + '>' + out.replace(/<\/?p>/g, '') + '</' + hh + '>' : ''; }
+    if (tag === 'blockquote') return out.trim() ? '<blockquote>' + out + '</blockquote>' : '';
     if (tag === 'p' || tag === 'div' || tag === 'tr') return (bkText(out) || /<br>/.test(out)) ? '<p>' + out + '</p>' : '';
     if (tag === 'td' || tag === 'th') return out + ' ';
     return out;
@@ -6586,8 +6587,11 @@ function BookModal({book, topics, upd, onClose, nextN}) {
             <button style={{...tb, textDecoration:'underline'}} onMouseDown={e => { e.preventDefault(); cmd('underline'); }}>U</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('insertUnorderedList'); }}>• Lista</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('insertOrderedList'); }}>1. Lista</button>
-            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h3'); }}>Título</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h2'); }}>Título</button>
+            <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h3'); }}>Subtítulo</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'p'); }}>Texto</button>
+            <button style={tb} title="Reducir sangría" onMouseDown={e => { e.preventDefault(); cmd('outdent'); }}>← Sangría</button>
+            <button style={tb} title="Aumentar sangría" onMouseDown={e => { e.preventDefault(); cmd('indent'); }}>Sangría →</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('removeFormat'); }}>Limpiar</button>
           </div>
           <div ref={edRef} className="rich" contentEditable suppressContentEditableWarning onInput={onInput} onPaste={onPaste}
