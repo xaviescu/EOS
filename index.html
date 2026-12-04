@@ -7848,6 +7848,25 @@ function DrinksTab({data, upd, go}) {
         });
       });
     }
+    if (!(data.seedDone || {}).drinks202612g && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612g) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612g = 1; d.drinks = d.drinks || {};
+        [
+          {"name": "Les Argelières Pinot Noir", "cat": "Vino", "style": "Tinto", "maker": "LGI Wines", "origin": "Pays d'Oc IGP (Languedoc)", "year": "2025", "abv": 13,
+           "grapes": "Pinot noir", "price": 9, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas, embutidos, quesos curados, pasta con setas", "rebuy": "",
+           "photo": "https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/argpn25_anv800.png", "url": "https://www.vinissimus.com/es/vino/les-argelieres-pinot-noir/", "notes": "Pinot noir afrutado y jugoso del Languedoc, muy buena relación calidad-precio."},
+          {"name": "Marieta Marselan", "cat": "Vino", "style": "Tinto", "maker": "", "origin": "", "year": "2020", "abv": 0,
+           "grapes": "Marselan", "price": 0, "score": 0, "status": "T", "where": "", "pairing": "", "rebuy": "", "photo": "", "url": "https://www.verema.com/vinos/147652-marieta-marselan-2020", "notes": "Bodega, origen y precio por completar."},
+          {"name": "Ramón Bilbao Gran Reserva", "cat": "Vino", "style": "Tinto Gran Reserva", "maker": "Ramón Bilbao", "origin": "Rioja", "year": "2011", "abv": 14,
+           "grapes": "Tempranillo", "price": 27, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas, caza, quesos curados", "rebuy": "",
+           "photo": "https://dalawine.com/wp-content/uploads/2024/10/9-10-600x750.png", "url": "https://dalawine.com/producto/ramon-bilbao-gran-reserva-2011/", "notes": "Granate intenso, fruta madura roja y negra, especias. Elegante, untuoso y fresco."},
+          {"name": "Chave Sélection Côtes du Rhône Mon Cœur", "cat": "Vino", "style": "Tinto", "maker": "Jean-Louis Chave Sélection", "origin": "Côtes du Rhône", "year": "2019", "abv": 0,
+           "grapes": "", "price": 20, "score": 0, "status": "T", "where": "", "pairing": "", "rebuy": "",
+           "photo": "https://cellerdegelida.net/wp-content/uploads/nc/6779-8838-large/jean-louis-chave-selection-cotes-du-rhone-mon-coeur-2019-75cl.jpg", "url": "https://cellerdegelida.net/producto/chave-selection-cotes-du-rhone-mon-coeur-2019-75cl/", "notes": ""}
+        ].forEach(r => { if (!Object.keys(d.drinks).some(id => pplNorm(d.drinks[id].name || '') === pplNorm(r.name) && String(d.drinks[id].year || '') === r.year)) d.drinks[uid() + uid()] = r; });
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
