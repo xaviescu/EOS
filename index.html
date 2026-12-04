@@ -8084,59 +8084,53 @@ const lySumLines = html => {
   } catch (e) { return [bkText(h)]; }
 };
 
-function TripModal({y, trip, upd, onClose}) {
-  const isMobile = useIsMobile();
+function TripBlock({y, trip, upd, openInit}) {
+  const [open, setOpen] = useState(!!openInit);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(trip.t || '');
   const [html, setHtml] = useState(trip.html || '');
-  const cur = ((((window.__lyData || {})[y] || {}).trips) || []).find(x => x.id === trip.id) || trip;
+  const rowRef = useRef(null);
+  useEffect(() => { if (openInit) { setOpen(true); setTimeout(() => { try { rowRef.current && rowRef.current.scrollIntoView({block:'start', behavior:'smooth'}); } catch (e) {} }, 60); } }, [openInit]);
   const save = () => {
     upd(d => { const r = d.lifeYears && d.lifeYears[y]; if (!r) return; const t = (r.trips || []).find(x => x.id === trip.id); if (t) { t.t = title.trim() || 'Sin título'; t.html = html; } });
     setEditing(false);
   };
-  const cancel = () => { setTitle(cur.t || ''); setHtml(cur.html || ''); setEditing(false); };
+  const cancel = () => { setTitle(trip.t || ''); setHtml(trip.html || ''); setEditing(false); };
   const del = () => {
     if (!confirm('¿Borrar este viaje?')) return;
     upd(d => { const r = d.lifeYears && d.lifeYears[y]; if (r) r.trips = (r.trips || []).filter(x => x.id !== trip.id); });
-    onClose();
   };
   return (
-    <div onClick={e => { e.stopPropagation(); onClose(); }} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1200, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 'env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0' : 16, boxSizing:'border-box', overflow:'hidden', overscrollBehavior:'contain', touchAction:'pan-y'}}>
-      <div onClick={e => e.stopPropagation()} style={{touchAction:'pan-y', minWidth:0, background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:1000, height: isMobile ? '100%' : '92vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
-        <div style={{display:'flex', gap:12, alignItems:'center', padding:'14px 18px', borderBottom:'1px solid var(--border)'}}>
-          <div style={{flex:1, minWidth:0}}>
-            {editing ? <input value={title} onChange={e => setTitle(e.target.value)} style={{...S.inp, fontSize:16, fontWeight:600}}/> : <div style={{fontSize:17, fontWeight:600, color:'var(--text)'}}>{cur.t}</div>}
-            <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{y}</div>
-          </div>
-          <div onClick={onClose} style={isMobile ? {cursor:'pointer', color:'var(--brand)', fontSize:15, fontWeight:600, padding:'12px 14px 12px 4px', margin:'-12px 0', order:-1, whiteSpace:'nowrap', flexShrink:0} : {cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>{isMobile ? '‹ Atrás' : '✕'}</div>
-        </div>
-        <div style={{display:'flex', flexDirection:'column', flex:1, minHeight:0, padding:'10px 18px 14px'}}>
-          <div style={{display:'flex', gap:6, marginBottom:8, justifyContent:'flex-end'}}>
-            {!editing ? <Btn v="sec" onClick={() => setEditing(true)} style={{fontSize:12, padding:'6px 12px'}}>Editar</Btn> : <>
-              <Btn onClick={save} style={{fontSize:12, padding:'6px 12px'}}>Guardar</Btn>
-              <Btn v="sec" onClick={cancel} style={{fontSize:12, padding:'6px 12px'}}>Cancelar</Btn>
-              <Btn v="sec" onClick={del} style={{fontSize:12, padding:'6px 12px'}}>Borrar viaje</Btn>
-            </>}
-          </div>
-          <div style={{flex:1, minHeight:0, overflowY:'auto', overflowX:'hidden'}}>
-            {editing
-              ? <RichEditor key="e" initial={html} onChange={setHtml} minHeight={360}/>
-              : <div className="rich" style={{fontSize:15, lineHeight:1.6, color:'var(--text)', wordBreak:'break-word', padding:'4px 2px'}} dangerouslySetInnerHTML={{__html: cur.html || '<p style="color:var(--muted)">Sin contenido todavía.</p>'}}/>}
-          </div>
-        </div>
+    <div ref={rowRef} style={{border:'1px solid var(--border)', borderRadius:'var(--r-md)', marginBottom:8, background:'var(--surface)', overflow:'hidden'}}>
+      <div style={{display:'flex', alignItems:'center', gap:8, padding:'10px 14px', cursor:'pointer'}} onClick={() => setOpen(o => !o)}>
+        <span style={{color:'var(--muted)', fontSize:12, width:12}}>{open ? '▾' : '▸'}</span>
+        <div style={{flex:1, minWidth:0, fontSize:14, fontWeight:600, color:'var(--text)'}}>{trip.t}</div>
+        {open && <div style={{display:'flex', gap:6}} onClick={e => e.stopPropagation()}>
+          {!editing ? <Btn v="sec" onClick={() => { setTitle(trip.t || ''); setHtml(trip.html || ''); setEditing(true); }} style={{fontSize:12, padding:'5px 12px'}}>Editar</Btn> : <>
+            <Btn onClick={save} style={{fontSize:12, padding:'5px 12px'}}>Guardar</Btn>
+            <Btn v="sec" onClick={cancel} style={{fontSize:12, padding:'5px 12px'}}>Cancelar</Btn>
+            <Btn v="sec" onClick={del} style={{fontSize:12, padding:'5px 12px'}}>Borrar viaje</Btn>
+          </>}
+        </div>}
       </div>
+      {open && (
+        <div style={{padding:'4px 16px 14px', borderTop:'1px solid var(--surface-alt)'}}>
+          {editing && <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Título" style={{...S.inp, fontWeight:600, margin:'10px 0'}}/>}
+          {editing
+            ? <RichEditor key="e" initial={html} onChange={setHtml} minHeight={300}/>
+            : <div className="rich" style={{fontSize:15, lineHeight:1.6, color:'var(--text)', wordBreak:'break-word', paddingTop:8}} dangerouslySetInnerHTML={{__html: trip.html || '<p style="color:var(--muted)">Sin contenido todavía.</p>'}}/>}
+        </div>
+      )}
     </div>
   );
 }
 
-function YearModal({y, data, upd, onClose, q0}) {
+function YearView({y, data, upd, hl, openTrip}) {
   const isMobile = useIsMobile();
   const rec = (data.lifeYears || {})[y] || {year: Number(y), summary:'', acts:[], trips:[]};
   const [editing, setEditing] = useState(false);
   const [dr, setDr] = useState(null);
-  const [fq, setFq] = useState(q0 || '');
-  const [trip, setTrip] = useState(null);
-  window.__lyData = data.lifeYears || {};
+  useEffect(() => { if (!hl) return; const t = setTimeout(() => { try { const el = document.querySelector('[data-lyhl="1"]'); if (el) el.scrollIntoView({block:'center', behavior:'smooth'}); } catch (e) {} }, 80); return () => clearTimeout(t); }, [hl, y]);
   const startEdit = () => { setDr({summary: rec.summary || '', acts: (rec.acts || []).map(a => ({...a}))}); setEditing(true); };
   const save = () => {
     const acts = dr.acts.filter(a => a.t && a.t.trim() && a.d).map(a => ({...a, e: a.e && a.e > a.d ? a.e : ''})).sort((a, b) => a.d.localeCompare(b.d));
@@ -8147,135 +8141,113 @@ function YearModal({y, data, upd, onClose, q0}) {
   const delYear = () => {
     if (!confirm('¿Borrar el año ' + y + ' con todas sus actividades y viajes?')) return;
     upd(d => { if (d.lifeYears) delete d.lifeYears[y]; });
-    onClose();
   };
   const addTrip = () => {
     const t = prompt('Nombre del viaje o tema:');
     if (!t || !t.trim()) return;
     const id = 't' + uid();
     upd(d => { d.lifeYears = d.lifeYears || {}; const r = d.lifeYears[y] = d.lifeYears[y] || {year: Number(y), summary:'', acts:[], trips: []}; r.trips = (r.trips || []).concat([{id, t: t.trim(), html:''}]); });
-    setTrip({id, t: t.trim(), html:''});
   };
   const setAct = (i, k, v) => setDr(s => ({...s, acts: s.acts.map((a, j) => j === i ? {...a, [k]: v} : a)}));
-  const nq = pplNorm(fq.trim());
-  const acts = (rec.acts || []).filter(a => !nq || pplNorm(a.t).indexOf(nq) >= 0);
-  const sec = {fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, margin:'18px 0 8px'};
+  const acts = rec.acts || [];
+  const sec = {fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, margin:'22px 0 8px', display:'flex', alignItems:'center', gap:10};
   return (
-    <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 'env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0' : 16, boxSizing:'border-box', overflow:'hidden', overscrollBehavior:'contain', touchAction:'pan-y'}}>
-      <div onClick={e => e.stopPropagation()} style={{touchAction:'pan-y', minWidth:0, background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:1000, height: isMobile ? '100%' : '92vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
-        <div style={{display:'flex', gap:12, alignItems:'center', padding:'14px 18px', borderBottom:'1px solid var(--border)'}}>
-          <div style={{flex:1, minWidth:0, fontSize:20, fontWeight:600, color:'var(--text)'}}>{y}</div>
-          <div style={{display:'flex', gap:6}}>
-            {!editing ? <Btn v="sec" onClick={startEdit} style={{fontSize:12, padding:'6px 12px'}}>Editar</Btn> : <>
-              <Btn onClick={save} style={{fontSize:12, padding:'6px 12px'}}>Guardar</Btn>
-              <Btn v="sec" onClick={cancel} style={{fontSize:12, padding:'6px 12px'}}>Cancelar</Btn>
-              <Btn v="sec" onClick={delYear} style={{fontSize:12, padding:'6px 12px'}}>Borrar año</Btn>
-            </>}
-          </div>
-          <div onClick={onClose} style={isMobile ? {cursor:'pointer', color:'var(--brand)', fontSize:15, fontWeight:600, padding:'12px 14px 12px 4px', margin:'-12px 0', order:-1, whiteSpace:'nowrap', flexShrink:0} : {cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>{isMobile ? '‹ Atrás' : '✕'}</div>
-        </div>
-        <div style={{flex:1, minHeight:0, overflowY:'auto', overflowX:'hidden', padding:'4px 18px 24px'}}>
-          <div style={sec}>Resumen</div>
-          {editing
-            ? <RichEditor key="sum" initial={dr.summary} onChange={h => setDr(s => ({...s, summary: h}))} minHeight={140}/>
-            : (rec.summary ? <div className="rich" style={{fontSize:15, lineHeight:1.6, color:'var(--text)', wordBreak:'break-word'}} dangerouslySetInnerHTML={{__html: rec.summary}}/> : <div style={{fontSize:13, color:'var(--muted)'}}>Sin resumen.</div>)}
-          <div style={{...sec, display:'flex', alignItems:'center', gap:10}}>
-            <span>Viajes y temas ({lyTrips(rec).length})</span>
-            <Btn v="sec" onClick={addTrip} style={{fontSize:12, padding:'4px 10px', textTransform:'none', letterSpacing:0}}>+ Viaje</Btn>
-          </div>
-          {!lyTrips(rec).length && <div style={{fontSize:13, color:'var(--muted)'}}>Aún no hay viajes ni temas.</div>}
-          <div style={{display:'flex', flexWrap:'wrap', gap:8}}>
-            {lyTrips(rec).map(t => (
-              <div key={t.id} onClick={() => setTrip(t)} style={{background:'var(--brand-soft)', color:'var(--brand)', borderRadius:8, padding:'8px 14px', cursor:'pointer', fontSize:14, fontWeight:500}}>{t.t}</div>
-            ))}
-          </div>
-          <div style={{...sec, display:'flex', alignItems:'center', gap:10, flexWrap:'wrap'}}>
-            <span>Actividades ({(rec.acts || []).length})</span>
-            {!editing && <input value={fq} onChange={e => setFq(e.target.value)} placeholder="Filtrar…" style={{...S.inp, flex:'0 1 220px', fontSize:13, textTransform:'none', letterSpacing:0, fontWeight:400}}/>}
-            {editing && <Btn v="sec" onClick={() => setDr(s => ({...s, acts: s.acts.concat([{id:'a' + uid(), d: y + '-01-01', e:'', t:''}])}))} style={{fontSize:12, padding:'4px 10px', textTransform:'none', letterSpacing:0}}>+ Actividad</Btn>}
-          </div>
-          {!editing && acts.map((a, i) => (
-            <React.Fragment key={a.id}>
-              {(i === 0 || acts[i - 1].d.slice(5, 7) !== a.d.slice(5, 7)) && <div style={{fontSize:13, fontWeight:700, color:'var(--brand)', margin: i === 0 ? '4px 0 4px' : '16px 0 4px', paddingBottom:3, borderBottom:'1px solid var(--border)'}}>{LY_MONTHS[Number(a.d.slice(5, 7)) - 1]}</div>}
-              <div style={{display:'flex', gap:12, padding:'5px 0', fontSize:14, color:'var(--text)', lineHeight:1.45}}>
-                <div style={{width: isMobile ? 78 : 96, flexShrink:0, color:'var(--muted)', fontVariantNumeric:'tabular-nums'}}>{lyFmt(a)}</div>
-                <div style={{flex:1, minWidth:0, wordBreak:'break-word'}}>{a.t}</div>
-              </div>
-            </React.Fragment>
-          ))}
-          {!editing && !acts.length && <div style={{fontSize:13, color:'var(--muted)'}}>{(rec.acts || []).length ? 'Nada coincide con el filtro.' : 'Aún no hay actividades.'}</div>}
-          {editing && dr.acts.map((a, i) => (
-            <div key={a.id} style={{display:'flex', gap:6, alignItems:'center', marginBottom:6, flexWrap: isMobile ? 'wrap' : 'nowrap'}}>
-              <input type="date" value={a.d} onChange={e => setAct(i, 'd', e.target.value)} style={{...S.inp, width:140, flexShrink:0, fontSize:13}}/>
-              <input type="date" value={a.e || ''} onChange={e => setAct(i, 'e', e.target.value)} title="Fecha fin (opcional)" style={{...S.inp, width:140, flexShrink:0, fontSize:13}}/>
-              <input value={a.t} onChange={e => setAct(i, 't', e.target.value)} placeholder="Qué pasó…" style={{...S.inp, flex:'1 1 200px', minWidth:0, fontSize:13}}/>
-              <span onClick={() => setDr(s => ({...s, acts: s.acts.filter((_, j) => j !== i)}))} style={{cursor:'pointer', color:'var(--muted)', fontSize:18, padding:'0 6px'}}>×</span>
-            </div>
-          ))}
-        </div>
+    <div style={{...S.card, padding: isMobile ? '12px 14px' : '16px 22px'}}>
+      <div style={{display:'flex', alignItems:'center', gap:10, flexWrap:'wrap'}}>
+        <div style={{fontSize:26, fontWeight:700, color:'var(--brand)', flex:1}}>{y}</div>
+        {!editing ? <Btn v="sec" onClick={startEdit} style={{fontSize:12, padding:'6px 12px'}}>Editar</Btn> : <>
+          <Btn onClick={save} style={{fontSize:12, padding:'6px 12px'}}>Guardar</Btn>
+          <Btn v="sec" onClick={cancel} style={{fontSize:12, padding:'6px 12px'}}>Cancelar</Btn>
+          <Btn v="sec" onClick={delYear} style={{fontSize:12, padding:'6px 12px'}}>Borrar año</Btn>
+        </>}
       </div>
-      {trip && <TripModal key={trip.id} y={y} trip={trip} upd={upd} onClose={() => setTrip(null)}/>}
+      <div style={{...sec, marginTop:10}}>Resumen</div>
+      {editing
+        ? <RichEditor key="sum" initial={dr.summary} onChange={h => setDr(s => ({...s, summary: h}))} minHeight={140}/>
+        : (rec.summary ? <div className="rich" style={{fontSize:15, lineHeight:1.6, color:'var(--text)', wordBreak:'break-word'}} dangerouslySetInnerHTML={{__html: rec.summary}}/> : <div style={{fontSize:13, color:'var(--muted)'}}>Sin resumen.</div>)}
+      <div style={sec}>
+        <span>Viajes y temas ({lyTrips(rec).length})</span>
+        <Btn v="sec" onClick={addTrip} style={{fontSize:12, padding:'4px 10px', textTransform:'none', letterSpacing:0}}>+ Viaje</Btn>
+      </div>
+      {!lyTrips(rec).length && <div style={{fontSize:13, color:'var(--muted)'}}>Aún no hay viajes ni temas.</div>}
+      {lyTrips(rec).map(t => <TripBlock key={t.id} y={y} trip={t} upd={upd} openInit={openTrip === t.id ? openTrip : ''}/>)}
+      <div style={sec}>
+        <span>Actividades ({acts.length})</span>
+        {editing && <Btn v="sec" onClick={() => setDr(s => ({...s, acts: s.acts.concat([{id:'a' + uid(), d: y + '-01-01', e:'', t:''}])}))} style={{fontSize:12, padding:'4px 10px', textTransform:'none', letterSpacing:0}}>+ Actividad</Btn>}
+      </div>
+      {!editing && acts.map((a, i) => (
+        <React.Fragment key={a.id}>
+          {(i === 0 || acts[i - 1].d.slice(5, 7) !== a.d.slice(5, 7)) && <div style={{fontSize:13, fontWeight:700, color:'var(--brand)', margin: i === 0 ? '4px 0 4px' : '16px 0 4px', paddingBottom:3, borderBottom:'1px solid var(--border)'}}>{LY_MONTHS[Number(a.d.slice(5, 7)) - 1]}</div>}
+          <div data-lyhl={hl && a.t === hl ? '1' : '0'} style={{display:'flex', gap:12, padding:'5px 6px', fontSize:14, color:'var(--text)', lineHeight:1.45, borderRadius:6, background: hl && a.t === hl ? 'var(--brand-soft)' : 'transparent'}}>
+            <div style={{width: isMobile ? 78 : 96, flexShrink:0, color:'var(--muted)', fontVariantNumeric:'tabular-nums'}}>{lyFmt(a)}</div>
+            <div style={{flex:1, minWidth:0, wordBreak:'break-word'}}>{a.t}</div>
+          </div>
+        </React.Fragment>
+      ))}
+      {!editing && !acts.length && <div style={{fontSize:13, color:'var(--muted)'}}>Aún no hay actividades.</div>}
+      {editing && dr.acts.map((a, i) => (
+        <div key={a.id} style={{display:'flex', gap:6, alignItems:'center', marginBottom:6, flexWrap: isMobile ? 'wrap' : 'nowrap'}}>
+          <input type="date" value={a.d} onChange={e => setAct(i, 'd', e.target.value)} style={{...S.inp, width:140, flexShrink:0, fontSize:13}}/>
+          <input type="date" value={a.e || ''} onChange={e => setAct(i, 'e', e.target.value)} title="Fecha fin (opcional)" style={{...S.inp, width:140, flexShrink:0, fontSize:13}}/>
+          <input value={a.t} onChange={e => setAct(i, 't', e.target.value)} placeholder="Qué pasó…" style={{...S.inp, flex:'1 1 200px', minWidth:0, fontSize:13}}/>
+          <span onClick={() => setDr(s => ({...s, acts: s.acts.filter((_, j) => j !== i)}))} style={{cursor:'pointer', color:'var(--muted)', fontSize:18, padding:'0 6px'}}>×</span>
+        </div>
+      ))}
     </div>
   );
 }
 
 function LifeYearsTab({data, upd, go}) {
   const isMobile = useIsMobile();
-  const [open, setOpen] = useState(null);
-  const [q, setQ] = useState('');
   const ys = data.lifeYears || {};
-  useEffect(() => { if (go && go.id) { const [yy] = String(go.id).split('|'); if (ys[yy]) setOpen({y: yy, q: go.q || '', trip: go.id.indexOf('|') > 0 ? go.id.split('|')[1] : ''}); } }, [go]);
   const years = Object.keys(ys).sort((a, b) => b.localeCompare(a));
-  const nq = pplNorm(q.trim());
-  const list = years.filter(y => !nq || pplNorm([y, bkText(ys[y].summary), (ys[y].acts || []).map(a => a.t).join(' '), lyTrips(ys[y]).map(t => t.t + ' ' + bkText(t.html)).join(' ')].join(' ')).indexOf(nq) >= 0);
+  const [sel, setSel] = useState(years[0] || '');
+  const [q, setQ] = useState('');
+  const [hl, setHl] = useState('');
+  const [openTrip, setOpenTrip] = useState('');
+  useEffect(() => { if (go && go.id) { const [yy, tt] = String(go.id).split('|'); if (ys[yy]) { setSel(yy); setQ(''); setHl(go.q || ''); setOpenTrip(tt || ''); } } }, [go]);
+  useEffect(() => { if (!ys[sel] && years.length) setSel(years[0]); }, [years.length]);
   const addYear = () => {
     const v = prompt('Año (por ejemplo 2027):');
     const n = parseInt(v, 10);
     if (!n || n < 1900 || n > 2100) return;
     if (!ys[String(n)]) upd(d => { d.lifeYears = d.lifeYears || {}; d.lifeYears[String(n)] = {year: n, summary:'', acts:[], trips:[]}; });
-    setOpen({y: String(n), q:'', trip:''});
+    setSel(String(n)); setQ(''); setHl(''); setOpenTrip('');
   };
-  const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)', whiteSpace:'nowrap'};
-  const td = {padding:'10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'top'};
-  const sumTxt = y => (bkText(ys[y].summary) || '').replace(/\s{2,}/g, ' ');
+  const nq = pplNorm(q.trim());
+  const found = [];
+  if (nq) years.forEach(y => {
+    (ys[y].acts || []).forEach(a => { if (pplNorm(a.t).indexOf(nq) >= 0) found.push({k:'a', y, a}); });
+    lyTrips(ys[y]).forEach(t => { if (pplNorm(t.t + ' ' + bkText(t.html)).indexOf(nq) >= 0) found.push({k:'t', y, t}); });
+  });
+  const pick = (y, hlText, trip) => { setSel(y); setQ(''); setHl(hlText || ''); setOpenTrip(trip || ''); };
+  const pill = on => ({padding:'5px 14px', borderRadius:16, fontSize:13, fontWeight: on ? 700 : 500, cursor:'pointer', border:'1px solid ' + (on ? 'var(--brand)' : 'var(--border)'), background: on ? 'var(--brand-soft)' : 'var(--surface)', color: on ? 'var(--brand)' : 'var(--text)', whiteSpace:'nowrap', flexShrink:0});
   return (
     <div>
       <PageTitle icon="lifeyears" right={<>
-        <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{years.length}</span>
+        <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{years.length} años</span>
         <Btn onClick={addYear} style={{fontSize:12, padding:'6px 14px'}}>+ Año</Btn>
       </>}>Years</PageTitle>
-      <div style={{display:'flex', gap:6, marginBottom:12}}>
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar en todos los años…" style={{...S.inp, flex:'1 1 160px', maxWidth:360, fontSize:13}}/>
+      <div style={{display:'flex', gap:8, alignItems:'center', flexWrap: isMobile ? 'wrap' : 'nowrap', marginBottom:14}}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar en todos los años…" style={{...S.inp, flex:'0 1 260px', minWidth:120, fontSize:13}}/>
+        <div style={{display:'flex', gap:6, overflowX:'auto', flex:1, minWidth:0, paddingBottom:2}}>
+          {years.map(y => <div key={y} onClick={() => { setSel(y); setQ(''); setHl(''); setOpenTrip(''); }} style={pill(!nq && y === sel)}>{y}</div>)}
+        </div>
       </div>
       {!years.length && <div style={{...S.card, color:'var(--muted)', fontSize:13}}>Aún no hay años. Pulsa "+ Año".</div>}
-      {list.map(y => {
-        const lines = lySumLines(ys[y].summary), trips = lyTrips(ys[y]), na = (ys[y].acts || []).length;
-        return (
-          <div key={y} onClick={() => setOpen({y, q:'', trip:''})} style={{...S.card, display:'flex', flexDirection: isMobile ? 'column' : 'row', gap: isMobile ? 6 : 22, cursor:'pointer', padding: isMobile ? '12px 14px' : '16px 20px', marginBottom:10}}>
-            <div style={{width: isMobile ? 'auto' : 76, flexShrink:0, fontSize: isMobile ? 22 : 30, fontWeight:700, color:'var(--brand)', lineHeight:1.1}}>{y}</div>
-            <div style={{flex:1, minWidth:0}}>
-              {lines.length === 0 && <div style={{fontSize:13, color:'var(--muted)'}}>Sin resumen.</div>}
-              {lines.map((l, i) => <div key={i} style={{fontSize:14, color:'var(--text)', lineHeight:1.45, padding:'2px 0', wordBreak:'break-word'}}>{l}</div>)}
-              {(trips.length > 0 || na > 0) && (
-                <div style={{display:'flex', gap:6, flexWrap:'wrap', alignItems:'center', marginTop:10}}>
-                  {trips.map(t => <span key={t.id} onClick={e => { e.stopPropagation(); setOpen({y, q:'', trip:t.id}); }} style={{background:'var(--brand-soft)', color:'var(--brand)', borderRadius:12, padding:'2px 10px', fontSize:12, cursor:'pointer'}}>{t.t.length > 38 ? t.t.slice(0, 38) + '…' : t.t}</span>)}
-                  {na > 0 && <span style={{fontSize:12, color:'var(--muted)', marginLeft:4}}>{na} actividades</span>}
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })}
-      {open && <YearModal key={open.y} y={open.y} data={data} upd={upd} q0={open.q} onClose={() => setOpen(null)}/>}
-      {open && open.trip && <TripOpener y={open.y} id={open.trip} data={data} upd={upd} onClose={() => setOpen(o => ({...o, trip:''}))}/>}
+      {nq && (
+        <div style={{...S.card, padding:'8px 16px'}}>
+          {!found.length && <div style={{padding:'10px 0', fontSize:13, color:'var(--muted)'}}>Sin resultados.</div>}
+          {found.slice(0, 200).map((r, i) => r.k === 'a'
+            ? <div key={i} onClick={() => pick(r.y, r.a.t)} style={{display:'flex', gap:12, padding:'7px 0', borderBottom:'1px solid var(--surface-alt)', fontSize:14, cursor:'pointer', color:'var(--text)'}}>
+                <div style={{width:96, flexShrink:0, color:'var(--muted)'}}>{lyFmt(r.a)}/{r.y}</div><div style={{flex:1, minWidth:0}}>{r.a.t}</div></div>
+            : <div key={i} onClick={() => pick(r.y, '', r.t.id)} style={{display:'flex', gap:12, padding:'7px 0', borderBottom:'1px solid var(--surface-alt)', fontSize:14, cursor:'pointer', color:'var(--brand)'}}>
+                <div style={{width:96, flexShrink:0, color:'var(--muted)'}}>{r.y}</div><div style={{flex:1, minWidth:0}}>{r.t.t} <span style={{color:'var(--muted)'}}>· viaje</span></div></div>)}
+        </div>
+      )}
+      {!nq && sel && ys[sel] && <YearView key={sel} y={sel} data={data} upd={upd} hl={hl} openTrip={openTrip}/>}
     </div>
   );
-}
-function TripOpener({y, id, data, upd, onClose}) {
-  const t = lyTrips((data.lifeYears || {})[y]).find(x => x.id === id);
-  if (!t) return null;
-  window.__lyData = data.lifeYears || {};
-  return <TripModal key={id} y={y} trip={t} upd={upd} onClose={onClose}/>;
 }
 
 function FootballTab({client}) {
