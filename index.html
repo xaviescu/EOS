@@ -2124,8 +2124,9 @@ function EventModal({form, setForm, onSave, onClose, onDelete, dayLabels}) {
 
 function OutlookChip() {
   const ol = useOL();
+  const mob = useIsMobile();
   const st = ol.status;
-  const sm = {fontSize:12, padding:'6px 14px'};
+  const sm = {fontSize:12, padding: mob ? '6px 10px' : '6px 14px', whiteSpace:'nowrap'};
   const hm = ol.last ? new Date(ol.last).toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'}) : '';
   if (st === 'off') return <Btn v="sec" onClick={() => OL.connect()} style={sm}>Conectar Outlook</Btn>;
   if (st === 'login') return <Btn v="pri" onClick={() => OL.connect()} style={sm}>Reconectar Outlook</Btn>;
@@ -2133,12 +2134,13 @@ function OutlookChip() {
     const info = (OL.pendingInfo || []);
     if (!confirm('Borrados pendientes (' + info.length + '):\n\n' + info.slice(0, 25).join('\n') + (info.length > 25 ? '\n…' : '') + '\n\n¿Confirmar?')) return;
     OL.allowBulk = true; OL.run && OL.run(); }} style={sm}>Confirmar {ol.pending} borrados</Btn>;
-  const label = st === 'syncing' ? 'Outlook…' : st === 'error' ? 'Outlook: error' : 'Outlook ✓ ' + hm;
+  const label = mob ? (st === 'syncing' ? '↻ …' : st === 'error' ? '⚠ Outlook' : '↻ ' + hm)
+                    : (st === 'syncing' ? 'Outlook…' : st === 'error' ? 'Outlook: error' : 'Outlook ✓ ' + hm);
   return (
     <span style={{display:'inline-flex', gap:4, alignItems:'center'}}>
       <Btn v="sec" onClick={() => { if (st === 'error' && ol.msg) alert(ol.msg); OL.run && OL.run(); }} style={sm}>{label}</Btn>
-      <span title="Desconectar Outlook en este dispositivo" onClick={() => { if (confirm('¿Desconectar Outlook en este dispositivo? (Los eventos ya sincronizados se quedan.)')) OL.disconnect(); }}
-        style={{cursor:'pointer', color:'var(--muted-soft)', fontSize:14, padding:'0 4px'}}>×</span>
+      {!mob && <span title="Desconectar Outlook en este dispositivo" onClick={() => { if (confirm('¿Desconectar Outlook en este dispositivo? (Los eventos ya sincronizados se quedan.)')) OL.disconnect(); }}
+        style={{cursor:'pointer', color:'var(--muted-soft)', fontSize:14, padding:'0 4px'}}>×</span>}
     </span>
   );
 }
@@ -2188,13 +2190,13 @@ function CalendarWidget({selWn, data, upd, goToDay, compact, focusDayIdx}) {
       <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', gap:8, flexWrap:'wrap',
                    background:'var(--bg)', padding:'12px 4px 12px 4px'}}>
         <div style={{fontSize:13, color:'var(--muted)', fontWeight:500}}>Week {selWn} {'—'} {weekDatesLabel}</div>
-        <div style={{display:'flex', gap:6, flexWrap:'wrap', alignItems:'center'}}>
+        <div style={{display:'flex', gap: isMobile ? 4 : 6, flexWrap: isMobile ? 'nowrap' : 'wrap', alignItems:'center'}}>
           <OutlookChip/>
-          <Btn v="sec" onClick={copyStdWeek} style={{fontSize:12, padding:'6px 14px'}}>Copy Std Week</Btn>
+          <Btn v="sec" onClick={copyStdWeek} style={{fontSize:12, padding: isMobile ? '6px 10px' : '6px 14px', whiteSpace:'nowrap'}}>{isMobile ? 'Std Week' : 'Copy Std Week'}</Btn>
           <Btn onClick={() => setForm({day: focusDay, h:8, m:0, duration:1, title:'', notes:''})}
-            style={{fontSize:12, padding:'6px 14px'}}>+ Event</Btn>
+            style={{fontSize:12, padding: isMobile ? '6px 10px' : '6px 14px', whiteSpace:'nowrap'}}>+ Event</Btn>
           <Btn v={editMode ? 'pri' : 'sec'} onClick={() => setEditMode(e => !e)}
-            style={{fontSize:12, padding:'6px 14px'}}>{editMode ? 'Done' : 'Edit'}</Btn>
+            style={{fontSize:12, padding: isMobile ? '6px 10px' : '6px 14px', whiteSpace:'nowrap'}}>{editMode ? 'Done' : 'Edit'}</Btn>
         </div>
       </div>
       {/* View toggle — mobile only, desktop stays on Week */}
