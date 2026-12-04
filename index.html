@@ -3045,9 +3045,9 @@ function App({bundle, onLogout}) {
       ['hockey','Hockey'],
       ['futbol','Fútbol'],
       ['people','People'],
-      ['gifts','Regalos'],
+      ['gifts','Presents'],
       ['books','Books'],
-      ['rests','Restaurantes']
+      ['rests','Restaurants']
     ]}
   ];
   const GNAV_FLAT = GNAV.flatMap(s => s.items);
@@ -6269,7 +6269,7 @@ function PeopleTab({data, upd, mode}) {
   const showDetail = !isMobile || !!(cur || edit);
   return (
     <div>
-      <PageTitle icon={isG ? 'gifts' : 'people'}>{isG ? 'Regalos' : 'People'}</PageTitle>
+      <PageTitle icon={isG ? 'gifts' : 'people'}>{isG ? 'Presents' : 'People'}</PageTitle>
       <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:12}}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar en nombres y notas…"
           style={{...S.inp, flex:1, minWidth:160, maxWidth:360}}/>
@@ -6908,7 +6908,7 @@ function RestTab({data, upd}) {
   const chip = r => <span style={{fontSize:11, color:'var(--muted)'}}>{r.status === 'T' ? 'Por visitar' : r.status === 'R' ? 'Recomendado' : ''}</span>;
   return (
     <div>
-      <PageTitle icon="rests">Restaurantes</PageTitle>
+      <PageTitle icon="rests">Restaurants</PageTitle>
       <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:12}}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar nombre, zona, cocina, notas…" style={{...S.inp, flex:1, minWidth:160, maxWidth:300}}/>
         <select value={st} onChange={e => setSt(e.target.value)} style={sel}><option value="">Todos los estados</option>{Object.keys(RS_ST).map(k => <option key={k} value={k}>{RS_ST[k]}</option>)}</select>
