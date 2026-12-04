@@ -7518,7 +7518,7 @@ function MeetingsTab({data, upd, goPerson, go}) {
   const [q, setQ] = useState('');
   const [org, setOrg] = useState('');
   const [edit, setEdit] = useState(null);
-  const [sort, setSort] = useState({k:'date', dir:-1});
+  const [sort, setSort] = useState({k:'', dir:1});
   const [hov, setHov] = useState(null);
   useEffect(() => { if (go && go.id && data.meetings && data.meetings[go.id]) setEdit({id:null, date:'', org:'', people:'', pids:[], title:'', summary:'', next:'', ...data.meetings[go.id], id: go.id}); }, [go]);
   const all = Object.keys(data.meetings || {}).map(id => ({id, ...data.meetings[id]}));
@@ -7538,6 +7538,7 @@ function MeetingsTab({data, upd, goPerson, go}) {
   const nq = pplNorm(q.trim());
   const list = all.filter(r => (!org || r.org === org) && (!nq || pplNorm([r.title, r.org, r.people, mtLinked(r, data).map(p => p.name).join(' '), r.summary, r.next].join(' ')).indexOf(nq) >= 0))
     .sort((a, b) => {
+      if (!sort.k) return (b.date || '').localeCompare(a.date || '');
       const g = r => sort.k === 'people' ? mtLinked(r, data).map(p => p.name).concat(mtExtras(r)).join(', ') : (r[sort.k] || '');
       const x = g(a), y = g(b);
       if (!x && y) return 1; if (x && !y) return -1;
@@ -7576,7 +7577,7 @@ function MeetingsTab({data, upd, goPerson, go}) {
                   <td style={{...td, fontWeight:600}}>{r.org}</td>
                   <td style={{...td, minWidth:220}}>{ppl(r)}</td>
                   <td style={td}>{r.title}</td>
-                  <td style={{...td, color:'var(--muted)'}} onMouseEnter={r.summary && r.summary.length > 140 ? (e => { const q = e.currentTarget.getBoundingClientRect(); const est = Math.min(window.innerHeight - 16, 28 + (r.summary.length / 52 + (r.summary.split('\n').length)) * 20); const top = Math.max(8, Math.min(q.bottom + 4, window.innerHeight - est - 8)); setHov({text: r.summary, x: Math.max(8, Math.min(q.left, window.innerWidth - 460)), y: top}); }) : undefined} onMouseLeave={() => setHov(null)}>{sm(r.summary)}</td>
+                  <td style={{...td, color:'var(--muted)'}} onMouseEnter={r.summary ? (e => { const q = e.currentTarget.getBoundingClientRect(); const est = Math.min(window.innerHeight - 16, 28 + (r.summary.length / 52 + (r.summary.split('\n').length)) * 20); const top = Math.max(8, Math.min(q.bottom + 4, window.innerHeight - est - 8)); setHov({text: r.summary, x: Math.max(8, Math.min(q.left, window.innerWidth - 460)), y: top}); }) : undefined} onMouseLeave={() => setHov(null)}>{sm(r.summary)}</td>
                 </tr>
               ))}
             </tbody>
