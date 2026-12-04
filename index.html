@@ -653,7 +653,8 @@ const INIT = {
   monthNotes: {},
   weeklyProjects: {},
   yearRocks: {},
-  people: {}
+  people: {},
+  gifts: {}
 };
 
 const ensureQ = (d, qk) => {
@@ -1645,6 +1646,8 @@ function Icon({name, size}) {
     futbol: <g><circle cx="12" cy="12" r="9"/><path d="M12 8l3.5 2.5-1.3 4h-4.4l-1.3-4z"/><path d="M12 8V3M15.5 10.5L20 9M14.2 14.5l2.6 4M9.8 14.5l-2.6 4M8.5 10.5L4 9"/></g>,
     // People — usuario
     people: <g><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></g>,
+    // Regalos — caja de regalo
+    gifts: <g><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v8a1 1 0 001 1h12a1 1 0 001-1v-8"/><path d="M7.5 8a2.5 2.5 0 010-5C10 3 12 8 12 8M16.5 8a2.5 2.5 0 000-5C14 3 12 8 12 8"/></g>,
     // Rocks — mountain
     rocks_all: <g><path d="M3 20l6-11 4 6 3-4 5 9z"/><path d="M13 15l-4 5"/></g>,
     // Projects — capas
@@ -3034,7 +3037,8 @@ function App({bundle, onLogout}) {
     {label:'Reference', items: [
       ['hockey','Hockey'],
       ['futbol','Fútbol'],
-      ['people','People']
+      ['people','People'],
+      ['gifts','Regalos']
     ]}
   ];
   const GNAV_FLAT = GNAV.flatMap(s => s.items);
@@ -3242,6 +3246,7 @@ function App({bundle, onLogout}) {
           {tab === 'hockey' && <HockeyTab data={d} upd={upd} client={client}/>}
           {tab === 'futbol' && <FootballTab client={client}/>}
           {tab === 'people' && <PeopleTab data={d} upd={upd}/>}
+          {tab === 'gifts' && <PeopleTab data={d} upd={upd} mode="gifts"/>}
           {tab === 'rocks_all' && <RocksTab data={d} upd={upd}/>}
           {tab === 'projects' && <ProjectsTab data={d} upd={upd}/>}
           {tab === 'scorecard' && <ScorecardTab data={d} upd={upd}/>}
@@ -6190,7 +6195,17 @@ async function pplExportWord(list) {
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   URL.revokeObjectURL(url);
 }
-function PeopleTab({data, upd}) {
+// Regalos: orden por fecha del título (MM.DD) y, dentro de cada ficha, años del más reciente al más antiguo
+const giftKey = n => { const m = String(n || '').match(/^\s*(\d{1,2})\.(\d{1,2})/); return m ? (+m[1]) * 100 + (+m[2]) : 9999; };
+function giftLines(lines) {
+  const groups = [];
+  lines.forEach(x => { if (!groups.length || x.lvl === 0) groups.push([]); groups[groups.length - 1].push(x); });
+  const yr = g => { const m = String(g[0].t).match(/^(\d{4})/); return m ? +m[1] : 0; };
+  return groups.map((g, i) => ({g, i, y: yr(g)})).sort((a, b) => (b.y - a.y) || (a.i - b.i)).reduce((o, x) => o.concat(x.g), []);
+}
+function PeopleTab({data, upd, mode}) {
+  const isG = mode === 'gifts';
+  const FIELD = isG ? 'gifts' : 'people';
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(null);
@@ -6198,39 +6213,39 @@ function PeopleTab({data, upd}) {
   const [imp, setImp] = useState(null);         // texto a importar (null = cerrado)
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const all = Object.keys(data.people || {}).map(id => ({id, ...data.people[id]}))
-    .sort((a, b) => pplNorm(a.name).localeCompare(pplNorm(b.name), 'es'));
+  const all = Object.keys(data[FIELD] || {}).map(id => ({id, ...data[FIELD][id]}))
+    .sort((a, b) => isG ? (giftKey(a.name) - giftKey(b.name)) || pplNorm(a.name).localeCompare(pplNorm(b.name), 'es') : pplNorm(a.name).localeCompare(pplNorm(b.name), 'es'));
   const nq = pplNorm(q.trim());
   const list = nq ? all.filter(p => pplNorm(p.name).indexOf(nq) >= 0 || pplNorm(p.text).indexOf(nq) >= 0) : all;
-  const cur = sel && (data.people || {})[sel] ? {id: sel, ...data.people[sel]} : null;
+  const cur = sel && (data[FIELD] || {})[sel] ? {id: sel, ...data[FIELD][sel]} : null;
   const letters = [];
   list.forEach(p => {
-    const L = (pplNorm(p.name).charAt(0) || '#').toUpperCase();
+    const L = isG ? '' : (pplNorm(p.name).charAt(0) || '#').toUpperCase();
     if (!letters.length || letters[letters.length - 1].L !== L) letters.push({L, items: []});
     letters[letters.length - 1].items.push(p);
   });
   const savePerson = () => {
     if (!edit || !edit.name.trim()) return;
     const id = edit.id || (uid() + uid());
-    upd(d => { d.people = d.people || {}; d.people[id] = {name: edit.name.trim(), text: edit.text || ''}; });
+    upd(d => { d[FIELD] = d[FIELD] || {}; d[FIELD][id] = {name: edit.name.trim(), text: edit.text || ''}; });
     setSel(id); setEdit(null);
   };
   const delPerson = id => {
     if (!confirm('¿Borrar esta ficha?')) return;
-    upd(d => { delete d.people[id]; });
+    upd(d => { delete d[FIELD][id]; });
     setSel(null); setEdit(null);
   };
   const addNote = () => {
     if (!cur || !note.trim()) return;
-    const line = '- ' + todayStr().replace(/-/g, '.') + ' ' + note.trim();
-    upd(d => { const p = d.people[cur.id]; p.text = (p.text ? p.text + '\n' : '') + line; });
+    const line = '- ' + (isG ? todayStr().slice(0, 4) : todayStr().replace(/-/g, '.')) + ' ' + note.trim();
+    upd(d => { const p = d[FIELD][cur.id]; p.text = (p.text ? p.text + '\n' : '') + line; });
     setNote('');
   };
   const impPreview = imp != null ? pplParse(imp) : [];
   const doImport = () => {
     const have = {}; all.forEach(p => { have[pplNorm(p.name)] = 1; });
     const fresh = impPreview.filter(p => !have[pplNorm(p.name)]);
-    upd(d => { d.people = d.people || {}; fresh.forEach(p => { d.people[uid() + uid()] = {name: p.name, text: p.text}; }); });
+    upd(d => { d[FIELD] = d[FIELD] || {}; fresh.forEach(p => { d[FIELD][uid() + uid()] = {name: p.name, text: p.text}; }); });
     alert(fresh.length + ' fichas añadidas' + (impPreview.length - fresh.length ? ' (' + (impPreview.length - fresh.length) + ' ya existían y se han saltado)' : ''));
     setImp(null);
   };
@@ -6243,13 +6258,13 @@ function PeopleTab({data, upd}) {
   const showDetail = !isMobile || !!(cur || edit);
   return (
     <div>
-      <PageTitle icon="people">People</PageTitle>
+      <PageTitle icon={isG ? 'gifts' : 'people'}>{isG ? 'Regalos' : 'People'}</PageTitle>
       <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:12}}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar en nombres y notas…"
           style={{...S.inp, flex:1, minWidth:160, maxWidth:360}}/>
-        <Btn onClick={() => { setSel(null); setEdit({id:null, name:'', text:''}); }} style={{fontSize:12, padding:'6px 14px'}}>+ Persona</Btn>
+        <Btn onClick={() => { setSel(null); setEdit({id:null, name:'', text:''}); }} style={{fontSize:12, padding:'6px 14px'}}>{isG ? '+ Ocasión' : '+ Persona'}</Btn>
         <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
-        {!isMobile && <Btn v="sec" onClick={doExport} disabled={busy || !all.length} style={{fontSize:12, padding:'6px 14px'}}>{busy ? 'Generando…' : 'Export Word'}</Btn>}
+        {!isMobile && !isG && <Btn v="sec" onClick={doExport} disabled={busy || !all.length} style={{fontSize:12, padding:'6px 14px'}}>{busy ? 'Generando…' : 'Export Word'}</Btn>}
       </div>
       {imp != null && (
         <div style={{...S.card, marginBottom:12}}>
@@ -6265,11 +6280,11 @@ function PeopleTab({data, upd}) {
       <div style={{display:'grid', gridTemplateColumns: isMobile ? '1fr' : '280px 1fr', gap:16, alignItems:'start'}}>
         {showList && (
           <div style={{...S.card, padding:'8px 0', maxHeight: isMobile ? 'none' : '70vh', overflowY:'auto', marginBottom:0}}>
-            {!all.length && <div style={{padding:'12px 16px', color:'var(--muted)', fontSize:13}}>Aún no hay fichas. Pulsa "Importar" o "+ Persona".</div>}
+            {!all.length && <div style={{padding:'12px 16px', color:'var(--muted)', fontSize:13}}>Aún no hay fichas. Pulsa "Importar" o "+".</div>}
             {all.length > 0 && !list.length && <div style={{padding:'12px 16px', color:'var(--muted)', fontSize:13}}>Sin resultados.</div>}
             {letters.map(g => (
-              <div key={g.L}>
-                <div style={{padding:'6px 16px', fontSize:11, fontWeight:700, color:'var(--muted-soft)', letterSpacing:0.6}}>{g.L}</div>
+              <div key={g.L || 'all'}>
+                {g.L && <div style={{padding:'6px 16px', fontSize:11, fontWeight:700, color:'var(--muted-soft)', letterSpacing:0.6}}>{g.L}</div>}
                 {g.items.map(p => (
                   <div key={p.id} onClick={() => { setSel(p.id); setEdit(null); }}
                     style={{padding:'7px 16px', cursor:'pointer', fontSize:14, color:'var(--text)',
@@ -6285,7 +6300,7 @@ function PeopleTab({data, upd}) {
             {isMobile && (cur || edit) && <div onClick={() => { setSel(null); setEdit(null); }} style={{cursor:'pointer', color:'var(--brand)', fontSize:13, marginBottom:10}}>‹ Atrás</div>}
             {edit ? (
               <div>
-                <input value={edit.name} onChange={e => setEdit({...edit, name: e.target.value})} placeholder="Nombre (y empresa entre paréntesis)" style={{...S.inp, marginBottom:8, fontWeight:600}}/>
+                <input value={edit.name} onChange={e => setEdit({...edit, name: e.target.value})} placeholder={isG ? 'Fecha y ocasión (ej. 10.24 Cumple Xavi)' : 'Nombre (y empresa entre paréntesis)'} style={{...S.inp, marginBottom:8, fontWeight:600}}/>
                 <textarea value={edit.text} onChange={e => setEdit({...edit, text: e.target.value})} style={{...S.ta, minHeight:280}}
                   placeholder="- Una viñeta por línea&#10;  - Subnivel: 2 espacios delante"/>
                 <div style={{fontSize:11, color:'var(--muted)', margin:'4px 0 8px'}}>Una línea por viñeta. Para un subnivel, 2 espacios delante antes del guion.</div>
@@ -6303,7 +6318,7 @@ function PeopleTab({data, upd}) {
                     <Btn v="sec" onClick={() => delPerson(cur.id)} style={{fontSize:12, padding:'6px 12px'}}>Borrar</Btn>
                   </div>
                 </div>
-                {pplLines(cur.text).map((x, i) => (
+                {(isG ? giftLines(pplLines(cur.text)) : pplLines(cur.text)).map((x, i) => (
                   <div key={i} style={{display:'flex', gap:8, paddingLeft: x.lvl * 20, fontSize:14, lineHeight:1.5, color:'var(--text)', marginBottom:2}}>
                     {x.bullet ? <span style={{color:'var(--muted-soft)'}}>{x.lvl % 2 ? '–' : '•'}</span> : null}
                     <span style={{wordBreak:'break-word'}}>{x.t}</span>
@@ -6316,7 +6331,7 @@ function PeopleTab({data, upd}) {
                 </div>
               </div>
             ) : (
-              <div style={{color:'var(--muted)', fontSize:13}}>Elige una persona de la lista.</div>
+              <div style={{color:'var(--muted)', fontSize:13}}>Elige una ficha de la lista.</div>
             )}
           </div>
         )}
