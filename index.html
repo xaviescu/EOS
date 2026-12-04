@@ -6402,7 +6402,9 @@ function rtClean(html) {
     }
     if (tag === 'li') {
       const v0 = n.getAttribute('value');
-      return '<li' + (v0 && /^\d+$/.test(v0) ? ' value="' + v0 + '"' : '') + '>' + out.replace(/<\/?p>/g, '') + '</li>';
+      let inner = out.replace(/<\/?p>/g, '');
+      if (n.parentElement && n.parentElement.tagName.toLowerCase() === 'ol') inner = inner.replace(/^((?:<[^>]+>)*)\s*\d+[.)]\s+/, '$1');   // "1. texto" dentro de lista numerada: el número ya lo pone la lista
+      return '<li' + (v0 && /^\d+$/.test(v0) ? ' value="' + v0 + '"' : '') + '>' + inner + '</li>';
     }
     if (tag === 'br') return '<br>';
     if (/^h[1-6]$/.test(tag)) { const hh = /^h[12]$/.test(tag) ? 'h2' : 'h3'; return out.trim() ? '<' + hh + '>' + out.replace(/<\/?p>/g, '') + '</' + hh + '>' : ''; }
@@ -6502,6 +6504,28 @@ function BookModal({book, topics, upd, onClose, nextN}) {
     document.execCommand('insertHTML', false, h ? rtClean(h) : rtFromPlain(t));
     onInput();
   };
+  const curOl = () => {
+    const sel = window.getSelection();
+    if (!sel || !sel.anchorNode || !edRef.current) return null;
+    const el = sel.anchorNode.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+    const ol = el && el.closest ? el.closest('ol') : null;
+    return ol && edRef.current.contains(ol) ? ol : null;
+  };
+  const depthOf = el => { let d = 0, p = el.parentElement; while (p && p !== edRef.current) { if (/^(ol|ul)$/i.test(p.tagName)) d++; p = p.parentElement; } return d; };
+  const numFix = mode => {
+    const ol = curOl();
+    if (!ol) { alert('Coloca el cursor dentro de una lista numerada.'); return; }
+    if (mode === 'restart') ol.removeAttribute('start');
+    else {
+      const all = Array.from(edRef.current.querySelectorAll('ol')), i = all.indexOf(ol), dp = depthOf(ol);
+      let prev = null;
+      for (let k = i - 1; k >= 0; k--) { if (!all[k].contains(ol) && depthOf(all[k]) === dp) { prev = all[k]; break; } }
+      if (!prev) { alert('No hay una lista numerada anterior de la que continuar.'); return; }
+      const last = (parseInt(prev.getAttribute('start')) || 1) + prev.children.length - 1;
+      ol.setAttribute('start', String(last + 1));
+    }
+    onInput();
+  };
   const set = (k, v) => setF(x => ({...x, [k]: v}));
   const saveData = () => {
     if (!f.title.trim()) return;
@@ -6583,6 +6607,8 @@ function BookModal({book, topics, upd, onClose, nextN}) {
             <button style={{...tb, textDecoration:'underline'}} onMouseDown={e => { e.preventDefault(); cmd('underline'); }}>U</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('insertUnorderedList'); }}>• Lista</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('insertOrderedList'); }}>1. Lista</button>
+            <button style={tb} title="Seguir la numeración de la lista anterior" onMouseDown={e => { e.preventDefault(); numFix('continue'); }}>↻ Continuar nº</button>
+            <button style={tb} title="Empezar esta lista en 1" onMouseDown={e => { e.preventDefault(); numFix('restart'); }}>1 Reiniciar nº</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h2'); }}>Título</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'h3'); }}>Subtítulo</button>
             <button style={tb} onMouseDown={e => { e.preventDefault(); cmd('formatBlock', 'p'); }}>Texto</button>
