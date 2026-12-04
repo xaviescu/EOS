@@ -7649,14 +7649,14 @@ function MeetingsTab({data, upd, goPerson, go}) {
       {all.length > 0 && !isMobile && (
         <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'calc(100vh - 215px)', minHeight:200}}>
           <table style={{width:'100%', borderCollapse:'collapse'}}>
-            <thead><tr><th style={th} onClick={() => setS('date')}>Fecha{arrow('date')}</th><th style={th} onClick={() => setS('org')}>Organización{arrow('org')}</th><th style={{...th, minWidth:220}} onClick={() => setS('people')}>Personas{arrow('people')}</th><th style={th} onClick={() => setS('title')}>Asunto{arrow('title')}</th><th style={th} onClick={() => setS('summary')}>Resumen{arrow('summary')}</th></tr></thead>
+            <thead><tr><th style={th} onClick={() => setS('date')}>Fecha{arrow('date')}</th><th style={th} onClick={() => setS('org')}>Organización{arrow('org')}</th><th style={{...th, minWidth:220}} onClick={() => setS('people')}>Personas{arrow('people')}</th><th style={{...th, minWidth:240}} onClick={() => setS('title')}>Asunto{arrow('title')}</th><th style={th} onClick={() => setS('summary')}>Resumen{arrow('summary')}</th></tr></thead>
             <tbody>
               {list.map(r => (
                 <tr key={r.id} onClick={() => setEdit({...blank, ...r})} style={{cursor:'pointer'}}>
                   <td style={{...td, whiteSpace:'nowrap'}}>{fd(r.date)}</td>
                   <td style={{...td, fontWeight:600}}>{r.org}</td>
                   <td style={{...td, minWidth:220}}>{ppl(r)}</td>
-                  <td style={td}>{r.title}</td>
+                  <td style={{...td, minWidth:240}}>{r.title}</td>
                   <td style={{...td, color:'var(--muted)'}} onMouseEnter={r.summary ? (e => { const q = e.currentTarget.getBoundingClientRect(); const est = Math.min(window.innerHeight - 16, 28 + (bkText(r.summary).length / 52 + (r.summary.split(/<br|<\/p|<\/li|\n/).length)) * 20); const top = Math.max(8, Math.min(q.bottom + 4, window.innerHeight - est - 8)); setHov({text: r.summary, x: Math.max(8, Math.min(q.left, window.innerWidth - 460)), y: top}); }) : undefined} onMouseLeave={() => setHov(null)}>{sm(r.summary)}</td>
                 </tr>
               ))}
