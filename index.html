@@ -7696,6 +7696,24 @@ function DrinksTab({data, upd, go}) {
           "photo": "https://assets.wine.com/winecom/image/upload/w_600,h_400,c_fit,f_auto,q_auto:good/145283fbs.jpg", "url": "https://www.wine.com/product/tempos-vega-sicilia-valbuena-5-2010/145283",
           "notes": "Crianza de 5 años entre madera y botella. Parker 96, Suckling 96."}; });
     }
+    if (!(data.seedDone || {}).drinks202612 && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612 = 1; d.drinks = d.drinks || {};
+        [
+          {"name": "Flor de Pingus", "cat": "Vino", "style": "Tinto Crianza", "maker": "Dominio de Pingus", "origin": "Ribera del Duero", "year": "2021", "abv": 0,
+           "grapes": "Tinto fino (96,5%), Garnacha (3%)", "price": 140, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas, cordero asado, quesos curados", "rebuy": "", "photo": "",
+           "url": "https://www.bodeboca.com/vino/flor-pingus-2021", "notes": "Segundo vino de Pingus. Viñedos viejos de La Horra (Burgos). Parker 94, Peñín 96. Precio aproximado: según tienda 125-195 €."},
+          {"name": "La Mateo Vendimia", "cat": "Vino", "style": "Tinto Crianza", "maker": "Bodegas D. Mateos", "origin": "Rioja", "year": "2023", "abv": 14.5,
+           "grapes": "Tempranillo (70%), Garnacha (27%), Graciano (3%)", "price": 22, "score": 0, "status": "T", "where": "", "pairing": "Carnes a la brasa, carnes rojas, caza, quesos curados", "rebuy": "",
+           "photo": "https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/lmcfv23_anv800.png", "url": "https://www.vinissimus.com/es/vino/la-mateo-coleccion-de-familia-vendimia/",
+           "notes": "Parcela El Salobral. 14 meses en barrica nueva (85% roble francés, 15% americano). Sin filtrar. Decantar y servir a 17 °C. Guarda 5-7 años."},
+          {"name": "Trasnocho", "cat": "Vino", "style": "Tinto Reserva", "maker": "Remírez de Ganuza", "origin": "Rioja Alavesa", "year": "2013", "abv": 14,
+           "grapes": "Tempranillo (90%), Graciano (5%), Viura y Malvasía (5%)", "price": 0, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas, cordero, quesos curados", "rebuy": "", "photo": "",
+           "url": "https://www.vinissimus.com/en/wine/trasnocho-2013", "notes": "Segundo vino de Remírez de Ganuza. 21 meses en barrica. Ya no disponible en Vinissimus; precio por confirmar."}
+        ].forEach(r => { if (!Object.keys(d.drinks).some(id => d.drinks[id].name === r.name && String(d.drinks[id].year) === r.year)) d.drinks[uid() + uid()] = r; });
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
