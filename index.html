@@ -1615,9 +1615,9 @@ function YearSelect({copy, style}) {
     </div>
   );
 }
-function PageTitle({icon, children}) {
+function PageTitle({icon, children, right}) {
   return (
-    <div style={{display:'flex', alignItems:'center', gap:12, marginBottom:'var(--s-5)'}}>
+    <div style={{display:'flex', alignItems:'center', gap:12, marginBottom:'var(--s-5)', flexWrap:'wrap'}}>
       {icon && (
         <div style={{width:34, height:34, borderRadius:'var(--r-sm)',
                      background:'var(--brand-soft)', color:'var(--brand)',
@@ -1627,6 +1627,7 @@ function PageTitle({icon, children}) {
         </div>
       )}
       <h2 style={{...S.h2, marginBottom:0}}>{children}</h2>
+      {right && <div style={{marginLeft:'auto', display:'flex', alignItems:'center', gap:8, flexWrap:'wrap'}}>{right}</div>}
     </div>
   );
 }
@@ -6932,22 +6933,23 @@ function RestTab({data, upd}) {
   const blank = {id:null, name:'', zone: zone || '', status: st || 'T', cuisine:'', score:0, price:0, url:'', addr:'', closed:'', tags:'', notes:'', stops:''};
   const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, cursor:'pointer', whiteSpace:'nowrap', borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)'};
   const td = {padding:'8px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'middle'};
-  const sel = {...S.inp, width:'auto'};
+  const sel = {...S.inp, width:'auto', fontSize:13, padding:'7px 6px', minWidth:0, maxWidth:150};
   const chip = r => <span style={{fontSize:11, color:'var(--muted)'}}>{r.status === 'T' ? 'Por visitar' : r.status === 'R' ? 'Recomendado' : ''}</span>;
   return (
     <div>
-      <PageTitle icon="rests">Restaurants</PageTitle>
-      <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:12}}>
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar nombre, zona, cocina, notas…" style={{...S.inp, flex:1, minWidth:160, maxWidth:300}}/>
+      <PageTitle icon="rests" right={<>
+        <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length} · nota media {avg}</span>
+        <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Restaurante</Btn>
+        <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
+      </>}>Restaurants</PageTitle>
+      <div style={{display:'flex', gap:6, alignItems:'center', flexWrap: isMobile ? 'wrap' : 'nowrap', marginBottom:12}}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar…" style={{...S.inp, flex:'1 1 120px', minWidth:100, maxWidth:260, fontSize:13}}/>
         <select value={st} onChange={e => setSt(e.target.value)} style={sel}><option value="">Todos los estados</option>{Object.keys(RS_ST).map(k => <option key={k} value={k}>{RS_ST[k]}</option>)}</select>
         <select value={zone} onChange={e => setZone(e.target.value)} style={sel}><option value="">Todas las zonas</option>{zones.map(t => <option key={t} value={t}>{t}</option>)}</select>
         <select value={cui} onChange={e => setCui(e.target.value)} style={sel}><option value="">Toda cocina</option>{cuisines.map(t => <option key={t} value={t}>{t}</option>)}</select>
         <select value={pr} onChange={e => setPr(e.target.value)} style={sel}><option value="">Todo precio</option>{[1,2,3,4].map(n => <option key={n} value={n}>{'€'.repeat(n)}</option>)}</select>
         <select value={openOn} onChange={e => setOpenOn(e.target.value)} style={sel} title="Excluye los que tienes marcados como cerrados ese día"><option value="">Abierto cualquier día</option>{RS_DAYS.map((dn, i) => <option key={dn} value={i + 1}>Abierto {dn}</option>)}</select>
         <select value={minSc} onChange={e => setMinSc(e.target.value)} style={sel} title="Nota mínima"><option value="">Cualquier nota</option>{[5,6,7,8,9,10].map(n => <option key={n} value={n}>Nota +{n}</option>)}</select>
-        <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Restaurante</Btn>
-        <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
-        <span style={{fontSize:12, color:'var(--muted)'}}>{list.length}/{all.length} · nota media {avg}</span>
       </div>
       {imp != null && (
         <div style={{...S.card, marginBottom:12}}>
