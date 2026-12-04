@@ -7351,7 +7351,6 @@ function DrinksTab({data, upd}) {
               <th style={th} onClick={() => setS('style')}>Estilo{arrow('style')}</th>
               <th style={th} onClick={() => setS('maker')}>Bodega / marca{arrow('maker')}</th>
               <th style={th} onClick={() => setS('origin')}>Origen{arrow('origin')}</th>
-              <th style={th} onClick={() => setS('year')}>Año{arrow('year')}</th>
               <th style={th} onClick={() => setS('score')}>Nota{arrow('score')}</th>
               <th style={th} onClick={() => setS('price')}>Precio{arrow('price')}</th>
               <th style={th} onClick={() => setS('status')}>Estado{arrow('status')}</th>
@@ -7365,7 +7364,6 @@ function DrinksTab({data, upd}) {
                   <td style={td}>{r.style}</td>
                   <td style={td}>{r.maker}</td>
                   <td style={td}>{r.origin}</td>
-                  <td style={{...td, whiteSpace:'nowrap'}}>{r.year}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) : ''}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{drPrice(r.price)}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{DR_ST[r.status] || ''}</td>
