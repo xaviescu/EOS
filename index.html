@@ -657,7 +657,8 @@ const INIT = {
   people: {},
   gifts: {},
   books: {},
-  rests: {}
+  rests: {},
+  drinks: {}
 };
 
 const ensureQ = (d, qk) => {
@@ -1656,6 +1657,8 @@ function Icon({name, size}) {
     books: <g><path d="M2 5a2 2 0 012-2h6a2 2 0 012 2v15a2 2 0 00-2-2H2z"/><path d="M22 5a2 2 0 00-2-2h-6a2 2 0 00-2 2v15a2 2 0 012-2h8z"/></g>,
     // Restaurantes — cubiertos
     rests: <g><path d="M7 3v8M4 3v5a3 3 0 006 0V3M7 11v10"/><path d="M17 21V3c-2.5 1.5-4 4.5-4 8h4"/></g>,
+    // Bebidas — copa
+    drinks: <g><path d="M7 3h10l-1 7a4 4 0 01-8 0L7 3z"/><path d="M12 14v7M8.5 21h7"/></g>,
     // Rocks — mountain
     rocks_all: <g><path d="M3 20l6-11 4 6 3-4 5 9z"/><path d="M13 15l-4 5"/></g>,
     // Projects — capas
@@ -3056,7 +3059,8 @@ function App({bundle, onLogout}) {
       ['people','People'],
       ['gifts','Presents'],
       ['books','Books'],
-      ['rests','Restaurants']
+      ['rests','Restaurants'],
+      ['drinks','Drinks']
     ]}
   ];
   const GNAV_FLAT = GNAV.flatMap(s => s.items);
@@ -3267,6 +3271,7 @@ function App({bundle, onLogout}) {
           {tab === 'gifts' && <PeopleTab data={d} upd={upd} mode="gifts"/>}
           {tab === 'books' && <BooksTab data={d} upd={upd}/>}
           {tab === 'rests' && <RestTab data={d} upd={upd}/>}
+          {tab === 'drinks' && <DrinksTab data={d} upd={upd}/>}
           {tab === 'rocks_all' && <RocksTab data={d} upd={upd}/>}
           {tab === 'projects' && <ProjectsTab data={d} upd={upd}/>}
           {tab === 'scorecard' && <ScorecardTab data={d} upd={upd}/>}
@@ -7012,6 +7017,238 @@ function RestTab({data, upd}) {
         </div>
       )}
       {edit && <RestModal key={edit.id || 'new'} rest={edit} zones={zones} cuisines={cuisines} upd={upd} onClose={() => setEdit(null)}/>}
+    </div>
+  );
+}
+
+// Drinks: data.drinks = {id: {name, cat, style, maker, origin, year, abv, grapes, price (€), score (0-10), status 'T'|'V', where, pairing, rebuy ('y'|'n'|''), photo (URL o imagen reducida), url, notes}}
+const DR_CATS = ['Vino', 'Cerveza', 'Whisky', 'Ginebra', 'Ron', 'Vodka', 'Tequila / Mezcal', 'Brandy / Coñac', 'Licor', 'Otro'];
+const DR_ST = {V:'Probado', T:'Por probar'};
+const DR_STYLES = {
+  'Vino': ['Tinto', 'Blanco', 'Rosado', 'Espumoso', 'Dulce', 'Generoso'],
+  'Cerveza': ['Lager', 'Pale Ale', 'IPA', 'Stout', 'Trigo', 'Tostada', 'Sin alcohol'],
+  'Whisky': ['Single malt', 'Blended', 'Bourbon', 'Irlandés', 'Japonés'],
+  'Ginebra': ['London Dry', 'Premium', 'Aromatizada']
+};
+const drPrice = p => p ? String(p).replace('.', ',') + ' €' : '';
+const drKey = r => (r.cat || '') + '|' + (r.name || '');
+const drSeed = [
+  {name:'Valtravieso', cat:'Vino', style:'Tinto', maker:'Valtravieso', origin:'Ribera del Duero', year:'', abv:14.5, grapes:'Tempranillo, Cabernet Sauvignon, Merlot', price:27, score:8, status:'V', pairing:'Carnes rojas, asados, guisos y quesos curados', url:'https://valtravieso.com/es/vinos/crianza/', notes:'Info web (Crianza): viñedos de páramo a ~900 m. 12 meses en barrica de roble francés (y algo de americano). Servir a 14-16 °C.'},
+  {name:'Macán', cat:'Vino', style:'Tinto', maker:'Benjamin de Rothschild & Vega Sicilia', origin:'Rioja (DOCa)', year:'', abv:14, grapes:'Tempranillo', price:0, score:9, status:'V', pairing:'Carnes rojas y caza', url:'https://www.temposvegasicilia.com/en/wine/231/macan', notes:'Info web: viñas viejas (media ~37 años) en la Sonsierra, ~500 m. 16-18 meses en barrica nueva de roble francés. Decantar; guarda 10-15 años. El Macán Clásico es la etiqueta más económica.'},
+  {name:'Marqués de Riscal', cat:'Vino', style:'Tinto', maker:'Marqués de Riscal', origin:'Rioja', year:'', abv:0, grapes:'Tempranillo, Graciano', price:15, score:9, status:'V', pairing:'Carnes, guisos y quesos', url:'', notes:'Info web (Reserva): ~93% Tempranillo y 7% Graciano, ~24 meses en barrica de roble americano, 14,3-14,5 %.'},
+  {name:'El Indulto', cat:'Vino', style:'Tinto', maker:'Bodegas y Viñedos Sentencia', origin:'Utiel-Requena', year:'', abv:0, grapes:'Bobal', price:25, score:8, status:'V', pairing:'Carnes a la brasa, embutidos y arroces', url:'', notes:'Info web: ecológico, 100% Bobal de viñas viejas (Requena, Valencia), fermentación espontánea y ~10 meses en barrica de roble francés.'}
+];
+
+// Reduce una foto a miniatura JPEG (data URL) para guardarla en los datos
+function drShrink(file, cb) {
+  const rd = new FileReader();
+  rd.onload = () => {
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 420 / Math.max(im.width, im.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      cb(c.toDataURL('image/jpeg', 0.7));
+    };
+    im.onerror = () => cb('');
+    im.src = rd.result;
+  };
+  rd.readAsDataURL(file);
+}
+
+function DrThumb({src, w, h}) {
+  if (!src) return <div style={{width:w, height:h, borderRadius:4, background:'var(--surface-alt)', flexShrink:0}}/>;
+  return <img src={src} alt="" loading="lazy" referrerPolicy="no-referrer" style={{width:w, height:h, objectFit:'cover', borderRadius:4, flexShrink:0, display:'block'}}/>;
+}
+
+function DrinkModal({item, origins, styles, makers, upd, onClose}) {
+  const isMobile = useIsMobile();
+  const [f, setF] = useState(item);
+  const set = (k, v) => setF(o => ({...o, [k]: v}));
+  const fileRef = useRef(null);
+  const save = () => {
+    if (!f.name.trim()) { alert('Falta el nombre.'); return; }
+    const id = f.id || (uid() + uid());
+    const rec = {...f}; delete rec.id; delete rec.scoreTxt; delete rec.priceTxt;
+    rec.name = rec.name.trim();
+    upd(d => { d.drinks = d.drinks || {}; d.drinks[id] = rec; });
+    onClose();
+  };
+  const del = () => {
+    if (!f.id || !confirm('¿Borrar esta bebida?')) return;
+    upd(d => { if (d.drinks) delete d.drinks[f.id]; });
+    onClose();
+  };
+  const L = (label, el) => <div style={{marginBottom:8, minWidth:0}}><label style={S.lbl}>{label}</label>{el}</div>;
+  const grid = (cols) => ({display:'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : cols, gap:'0 10px'});
+  const num = (k, txtK, max) => ({
+    value: f[txtK] != null ? f[txtK] : (f[k] ? String(f[k]).replace('.', ',') : ''),
+    onChange: e => { const t = e.target.value; const n = Math.min(max, Math.max(0, parseFloat(t.replace(',', '.')) || 0)); setF(o => ({...o, [txtK]: t, [k]: n})); }
+  });
+  const isWine = f.cat === 'Vino';
+  const stOpts = (DR_STYLES[f.cat] || []).concat(styles.filter(s => (DR_STYLES[f.cat] || []).indexOf(s) < 0));
+  return (
+    <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 'env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0' : 16, boxSizing:'border-box'}}>
+      <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:760, height: isMobile ? '100%' : 'auto', maxHeight: isMobile ? '100%' : '92vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
+        <div style={{display:'flex', gap:12, alignItems:'center', padding:'14px 18px', borderBottom:'1px solid var(--border)'}}>
+          <DrThumb src={f.photo} w={40} h={52}/>
+          <div style={{flex:1, minWidth:0}}>
+            <div style={{fontSize:17, fontWeight:600, color:'var(--text)'}}>{f.name || 'Nueva bebida'}</div>
+            <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{[f.cat, f.style, f.origin, f.score ? rsScore(f.score) + '/10' : '', drPrice(f.price)].filter(Boolean).join(' · ')}</div>
+          </div>
+          {f.url && <a href={/^https?:/i.test(f.url) ? f.url : 'https://' + f.url} target="_blank" rel="noopener" style={{fontSize:12, color:'var(--brand)', textDecoration:'none', whiteSpace:'nowrap'}}>Web ↗</a>}
+          <div onClick={onClose} style={{cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>✕</div>
+        </div>
+        <div style={{padding:'12px 18px', overflowY:'auto', flex:1}}>
+          <div style={grid('1fr 2fr 1.2fr')}>
+            {L('Categoría', <select value={f.cat} onChange={e => setF(o => ({...o, cat: e.target.value, style: ''}))} style={S.inp}>{DR_CATS.map(c => <option key={c} value={c}>{c}</option>)}</select>)}
+            {L('Nombre', <input value={f.name} onChange={e => set('name', e.target.value)} style={S.inp} autoFocus={!f.id}/>)}
+            {L('Estilo / tipo', <RsCombo value={f.style} options={stOpts} onChange={v => set('style', v)}/>)}
+          </div>
+          <div style={grid('1.5fr 1.5fr 0.8fr 0.7fr')}>
+            {L(isWine ? 'Bodega' : 'Marca / destilería', <RsCombo value={f.maker} options={makers} onChange={v => set('maker', v)}/>)}
+            {L(isWine ? 'D.O. / región' : 'Origen (país / región)', <RsCombo value={f.origin} options={origins} onChange={v => set('origin', v)}/>)}
+            {L(isWine ? 'Añada' : 'Año / edad', <input value={f.year} onChange={e => set('year', e.target.value)} placeholder={isWine ? '2019' : '12 años'} style={S.inp}/>)}
+            {L('Alcohol %', <input inputMode="decimal" value={f.abvTxt != null ? f.abvTxt : (f.abv ? String(f.abv).replace('.', ',') : '')} onChange={e => { const t = e.target.value; setF(o => ({...o, abvTxt: t, abv: Math.max(0, parseFloat(t.replace(',', '.')) || 0)})); }} placeholder="14,5" style={S.inp}/>)}
+          </div>
+          {L(isWine ? 'Uvas' : 'Ingredientes / base', <input value={f.grapes} onChange={e => set('grapes', e.target.value)} placeholder={isWine ? 'Tempranillo, Graciano…' : 'Malta, cebada, enebro…'} style={S.inp}/>)}
+          <div style={grid('0.8fr 0.8fr 1fr 1fr')}>
+            {L('Nota (0-10)', <input inputMode="decimal" {...num('score', 'scoreTxt', 10)} placeholder="9,5" style={S.inp}/>)}
+            {L('Precio (€)', <input inputMode="decimal" {...num('price', 'priceTxt', 100000)} placeholder="15" style={S.inp}/>)}
+            {L('Estado', <select value={f.status} onChange={e => set('status', e.target.value)} style={S.inp}>{Object.keys(DR_ST).map(k => <option key={k} value={k}>{DR_ST[k]}</option>)}</select>)}
+            {L('¿Repetirías?', <select value={f.rebuy || ''} onChange={e => set('rebuy', e.target.value)} style={S.inp}><option value="">–</option><option value="y">Sí</option><option value="n">No</option></select>)}
+          </div>
+          <div style={grid('1fr 1fr')}>
+            {L('Dónde lo compré / probé', <input value={f.where} onChange={e => set('where', e.target.value)} style={S.inp}/>)}
+            {L('Maridaje', <input value={f.pairing} onChange={e => set('pairing', e.target.value)} style={S.inp}/>)}
+          </div>
+          {L('Foto', (
+            <div style={{display:'flex', gap:8, alignItems:'center'}}>
+              <DrThumb src={f.photo} w={44} h={58}/>
+              <input value={f.photo && f.photo.indexOf('data:') === 0 ? '(foto subida)' : (f.photo || '')} readOnly={!!(f.photo && f.photo.indexOf('data:') === 0)} onChange={e => set('photo', e.target.value)} placeholder="Pega una URL de imagen…" style={{...S.inp, flex:1, minWidth:0}}/>
+              <input ref={fileRef} type="file" accept="image/*" style={{display:'none'}} onChange={e => { const fl = e.target.files && e.target.files[0]; if (fl) drShrink(fl, u => { if (u) set('photo', u); else alert('No he podido leer la imagen.'); }); e.target.value = ''; }}/>
+              <Btn v="sec" onClick={() => fileRef.current && fileRef.current.click()} style={{fontSize:12, padding:'6px 12px'}}>Subir foto</Btn>
+              {f.photo && <Btn v="sec" onClick={() => set('photo', '')} style={{fontSize:12, padding:'6px 12px'}}>Quitar</Btn>}
+            </div>))}
+          {L('Web', <input value={f.url} onChange={e => set('url', e.target.value)} placeholder="https://…" style={S.inp}/>)}
+          {L('Notas de cata, ocasión, opiniones…', <textarea value={f.notes} onChange={e => set('notes', e.target.value)} style={{...S.ta, minHeight:80}}/>)}
+        </div>
+        <div style={{display:'flex', gap:8, justifyContent:'space-between', padding:'10px 18px', borderTop:'1px solid var(--border)'}}>
+          <Btn onClick={save}>Guardar</Btn>
+          {f.id && <Btn v="sec" onClick={del}>Borrar</Btn>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DrinksTab({data, upd}) {
+  const isMobile = useIsMobile();
+  const [q, setQ] = useState('');
+  const [cat, setCat] = useState('');
+  const [st, setSt] = useState('');
+  const [sty, setSty] = useState('');
+  const [org, setOrg] = useState('');
+  const [maxP, setMaxP] = useState('');
+  const [minSc, setMinSc] = useState('');
+  const [sort, setSort] = useState({k:'name', dir:1});
+  const [edit, setEdit] = useState(null);
+  const all = Object.keys(data.drinks || {}).map(id => ({id, ...data.drinks[id]}));
+  useEffect(() => {
+    if (data.drinksSeeded) return;
+    upd(d => { if (d.drinksSeeded) return; d.drinksSeeded = 1; d.drinks = d.drinks || {}; drSeed.forEach(r => { d.drinks[uid() + uid()] = r; }); });
+  }, [data.drinksSeeded]);
+  const uniq = k => [...new Set(all.map(r => r[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const origins = uniq('origin'), makers = uniq('maker');
+  const styles = [...new Set(all.filter(r => !cat || r.cat === cat).map(r => r.style).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+  const cats = DR_CATS.filter(c => all.some(r => r.cat === c));
+  const nq = pplNorm(q.trim());
+  const list = all.filter(r => (!cat || r.cat === cat) && (!st || r.status === st) && (!sty || r.style === sty) && (!org || r.origin === org) &&
+    (!maxP || (r.price || 0) <= parseFloat(maxP)) && (!minSc || (r.score || 0) >= parseFloat(minSc)) &&
+    (!nq || pplNorm([r.name, r.cat, r.style, r.maker, r.origin, r.grapes, r.where, r.notes].join(' ')).indexOf(nq) >= 0))
+    .sort((a, b) => {
+      const k = sort.k;
+      let x = a[k], y = b[k];
+      if (k === 'score' || k === 'price') { x = x || 0; y = y || 0; }
+      if (typeof x === 'string' || typeof y === 'string') return pplNorm(x || '').localeCompare(pplNorm(y || ''), 'es') * sort.dir;
+      return ((x > y) - (x < y)) * sort.dir || pplNorm(a.name).localeCompare(pplNorm(b.name), 'es');
+    });
+  const rated = list.filter(r => r.score > 0);
+  const avg = rated.length ? (rated.reduce((s, r) => s + r.score, 0) / rated.length).toFixed(1).replace('.', ',') : '–';
+  const setS = k => setSort(s => s.k === k ? {k, dir:-s.dir} : {k, dir:(k === 'score' || k === 'price') ? -1 : 1});
+  const arrow = k => sort.k === k ? (sort.dir > 0 ? ' ▲' : ' ▼') : '';
+  const blank = {id:null, name:'', cat: cat || 'Vino', style:'', maker:'', origin:'', year:'', abv:0, grapes:'', price:0, score:0, status: st || 'T', where:'', pairing:'', rebuy:'', photo:'', url:'', notes:''};
+  const th = {textAlign:'left', padding:'8px 10px', fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, cursor:'pointer', whiteSpace:'nowrap', borderBottom:'1px solid var(--border)', position:'sticky', top:0, background:'var(--surface)'};
+  const td = {padding:'6px 10px', fontSize:13, color:'var(--text)', borderBottom:'1px solid var(--surface-alt)', verticalAlign:'middle'};
+  const sel = {...S.inp, width:'auto', fontSize:13, padding:'7px 6px', minWidth:0, maxWidth:150};
+  return (
+    <div>
+      <PageTitle icon="drinks" right={<>
+        <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length} · nota media {avg}</span>
+        <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Bebida</Btn>
+      </>}>Drinks</PageTitle>
+      <div style={{display:'flex', gap:6, alignItems:'center', flexWrap: isMobile ? 'wrap' : 'nowrap', marginBottom:12}}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar…" style={{...S.inp, flex:'1 1 120px', minWidth:100, maxWidth:260, fontSize:13}}/>
+        <select value={cat} onChange={e => { setCat(e.target.value); setSty(''); }} style={sel}><option value="">Todas las bebidas</option>{cats.map(t => <option key={t} value={t}>{t}</option>)}</select>
+        <select value={sty} onChange={e => setSty(e.target.value)} style={sel}><option value="">Todo estilo</option>{styles.map(t => <option key={t} value={t}>{t}</option>)}</select>
+        <select value={org} onChange={e => setOrg(e.target.value)} style={sel}><option value="">Todo origen</option>{origins.map(t => <option key={t} value={t}>{t}</option>)}</select>
+        <select value={st} onChange={e => setSt(e.target.value)} style={sel}><option value="">Todos los estados</option>{Object.keys(DR_ST).map(k => <option key={k} value={k}>{DR_ST[k]}</option>)}</select>
+        <select value={maxP} onChange={e => setMaxP(e.target.value)} style={sel}><option value="">Todo precio</option>{[10,15,20,30,50,100].map(n => <option key={n} value={n}>Hasta {n} €</option>)}</select>
+        <select value={minSc} onChange={e => setMinSc(e.target.value)} style={sel}><option value="">Cualquier nota</option>{[5,6,7,8,9,10].map(n => <option key={n} value={n}>Nota +{n}</option>)}</select>
+      </div>
+      {!all.length && <div style={{...S.card, color:'var(--muted)', fontSize:13}}>Aún no hay bebidas. Pulsa "+ Bebida".</div>}
+      {all.length > 0 && !isMobile && (
+        <div style={{...S.card, padding:0, overflow:'auto', maxHeight:'calc(100vh - 215px)', minHeight:300}}>
+          <table style={{width:'100%', borderCollapse:'collapse'}}>
+            <thead><tr>
+              <th style={{...th, cursor:'default', width:44}}></th>
+              <th style={th} onClick={() => setS('name')}>Nombre{arrow('name')}</th>
+              <th style={th} onClick={() => setS('cat')}>Bebida{arrow('cat')}</th>
+              <th style={th} onClick={() => setS('style')}>Estilo{arrow('style')}</th>
+              <th style={th} onClick={() => setS('maker')}>Bodega / marca{arrow('maker')}</th>
+              <th style={th} onClick={() => setS('origin')}>Origen{arrow('origin')}</th>
+              <th style={th} onClick={() => setS('year')}>Año{arrow('year')}</th>
+              <th style={th} onClick={() => setS('score')}>Nota{arrow('score')}</th>
+              <th style={th} onClick={() => setS('price')}>Precio{arrow('price')}</th>
+              <th style={th} onClick={() => setS('status')}>Estado{arrow('status')}</th>
+            </tr></thead>
+            <tbody>
+              {list.map(r => (
+                <tr key={r.id} onClick={() => setEdit({...blank, ...r})} style={{cursor:'pointer'}}>
+                  <td style={td}><DrThumb src={r.photo} w={28} h={38}/></td>
+                  <td style={{...td, fontWeight:600}}>{r.name}{r.rebuy === 'y' ? <span style={{color:'var(--brand)', fontWeight:400}}> · repetiría</span> : null}</td>
+                  <td style={td}>{r.cat}</td>
+                  <td style={td}>{r.style}</td>
+                  <td style={td}>{r.maker}</td>
+                  <td style={td}>{r.origin}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{r.year}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) + '/10' : ''}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{drPrice(r.price)}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{DR_ST[r.status] || ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {all.length > 0 && isMobile && (
+        <div>
+          {list.map(r => (
+            <div key={r.id} onClick={() => setEdit({...blank, ...r})} style={{...S.card, padding:'10px 12px', marginBottom:8, display:'flex', gap:10}}>
+              <DrThumb src={r.photo} w={40} h={54}/>
+              <div style={{flex:1, minWidth:0}}>
+                <div style={{display:'flex', justifyContent:'space-between', gap:8}}>
+                  <div style={{fontWeight:600, fontSize:14, color:'var(--text)'}}>{r.name}</div>
+                  <div style={{fontSize:13, color:'var(--text)', whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) + '/10' : ''} {drPrice(r.price)}</div>
+                </div>
+                <div style={{fontSize:12, color:'var(--muted)', marginTop:3}}>{[r.cat, r.style, r.maker, r.origin, r.year, DR_ST[r.status]].filter(Boolean).join(' · ')}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {edit && <DrinkModal key={edit.id || 'new'} item={edit} origins={origins} styles={styles} makers={makers} upd={upd} onClose={() => setEdit(null)}/>}
     </div>
   );
 }
