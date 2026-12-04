@@ -7867,6 +7867,26 @@ function DrinksTab({data, upd, go}) {
         ].forEach(r => { if (!Object.keys(d.drinks).some(id => pplNorm(d.drinks[id].name || '') === pplNorm(r.name) && String(d.drinks[id].year || '') === r.year)) d.drinks[uid() + uid()] = r; });
       });
     }
+    if (!(data.seedDone || {}).drinks202612h && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612h) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612h = 1; d.drinks = d.drinks || {};
+        [
+          {"name": "Luis Cañas Reserva", "cat": "Vino", "style": "Tinto Reserva", "maker": "Luis Cañas", "origin": "Rioja", "year": "2016", "abv": 0,
+           "grapes": "Tempranillo, Graciano", "price": 18, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas, cordero, quesos curados", "rebuy": "",
+           "photo": "https://vincelona.com/cdn/shop/products/RESERVA-SILUsin_1200x1200.png?v=1595929236", "url": "https://vincelona.com/products/luis-canas-reserva", "notes": "Viñedos de unos 40 años. 18 meses en barrica de roble francés y americano."},
+          {"name": "Abadal 3.9", "cat": "Vino", "style": "Tinto Reserva", "maker": "Abadal", "origin": "Pla de Bages", "year": "2020", "abv": 14.5,
+           "grapes": "Syrah, Cabernet Sauvignon", "price": 30, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas, caza, quesos curados", "rebuy": "",
+           "photo": "", "url": "https://www.decantalo.com/es/es/abadal-3-9.html", "notes": "12 meses en barrica de roble francés y americano. Uvas y precio aproximados (precio de la añada 2021)."},
+          {"name": "Conde de los Andes", "cat": "Vino", "style": "Tinto", "maker": "Conde de los Andes", "origin": "Rioja", "year": "2016", "abv": 0,
+           "grapes": "Tempranillo", "price": 30, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas, cordero asado, quesos curados", "rebuy": "",
+           "photo": "", "url": "https://casaortega.com/es/vinos/1088802-conde-de-los-andes-tinto-2016-75cl.html", "notes": "Precio aproximado."},
+          {"name": "Venus de la Figuera", "cat": "Vino", "style": "Tinto", "maker": "Venus La Universal", "origin": "Montsant", "year": "2021", "abv": 0,
+           "grapes": "Garnacha", "price": 52, "score": 0, "parker": 97, "status": "T", "where": "", "pairing": "Carnes rojas, caza, quesos curados", "rebuy": "",
+           "photo": "", "url": "https://www.decantalo.com/es/es/venus-la-figuera.html", "notes": "Garnacha de un viñedo de La Figuera (unos 600 m), con mucho raspón y barricas abiertas de 500 L."}
+        ].forEach(r => { if (!Object.keys(d.drinks).some(id => pplNorm(d.drinks[id].name || '') === pplNorm(r.name) && String(d.drinks[id].year || '') === r.year)) d.drinks[uid() + uid()] = r; });
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
