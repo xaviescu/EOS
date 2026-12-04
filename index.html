@@ -7596,8 +7596,9 @@ function DrinkModal({item, origins, styles, makers, upd, onClose}) {
             {L('Alcohol %', <input inputMode="decimal" value={f.abvTxt != null ? f.abvTxt : (f.abv ? String(f.abv).replace('.', ',') : '')} onChange={e => { const t = e.target.value; setF(o => ({...o, abvTxt: t, abv: Math.max(0, parseFloat(t.replace(',', '.')) || 0)})); }} placeholder="14,5" style={S.inp}/>)}
           </div>
           {L(isWine ? 'Uvas' : 'Ingredientes / base', <input value={f.grapes} onChange={e => set('grapes', e.target.value)} placeholder={isWine ? 'Tempranillo, Graciano…' : 'Malta, cebada, enebro…'} style={S.inp}/>)}
-          <div style={grid('0.8fr 0.8fr 1fr 1fr')}>
+          <div style={grid('0.8fr 0.8fr 0.8fr 1fr 1fr')}>
             {L('Nota (0-10)', <input inputMode="decimal" {...num('score', 'scoreTxt', 10)} placeholder="9,5" style={S.inp}/>)}
+            {L('Parker (0-100)', <input inputMode="decimal" {...num('parker', 'parkerTxt', 100)} placeholder="93" style={S.inp}/>)}
             {L('Precio (€)', <input inputMode="decimal" {...num('price', 'priceTxt', 100000)} placeholder="15" style={S.inp}/>)}
             {L('Estado', <select value={f.status} onChange={e => set('status', e.target.value)} style={S.inp}>{Object.keys(DR_ST).map(k => <option key={k} value={k}>{DR_ST[k]}</option>)}</select>)}
             {L('¿Repetirías?', <select value={f.rebuy || ''} onChange={e => set('rebuy', e.target.value)} style={S.inp}><option value="">–</option><option value="y">Sí</option><option value="n">No</option></select>)}
@@ -7820,6 +7821,20 @@ function DrinksTab({data, upd, go}) {
         Object.keys(d.drinks || {}).forEach(id => { if (String(d.drinks[id].photo || '').indexOf('saratogawine.com') >= 0) d.drinks[id].photo = ''; });
       });
     }
+    if (!(data.seedDone || {}).drinks202612e && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612e) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612e = 1; d.drinks = d.drinks || {};
+        const mac = {"name": "Macán Clásico", "cat": "Vino", "style": "Tinto Crianza", "maker": "Benjamin de Rothschild & Vega Sicilia", "origin": "Rioja", "year": "2022", "abv": 0,
+          "grapes": "Tempranillo", "price": 60, "score": 0, "parker": 94, "status": "T", "where": "", "pairing": "Carnes rojas, cordero asado, quesos curados", "rebuy": "", "photo": "", "url": "", "notes": "Añada por confirmar (Parker 94 corresponde al 2022). Precio aproximado."};
+        if (!Object.keys(d.drinks).some(id => /macan/.test(pplNorm(d.drinks[id].name || '')) && /clasico/.test(pplNorm(d.drinks[id].name || '')))) d.drinks[uid() + uid()] = mac;
+        const PK = [['Flor de Pingus', '2021', 95], ['Imperial Magnum', '', 91], ['Cune Crianza Magnum', '2011', 89]];
+        PK.forEach(s => Object.keys(d.drinks).forEach(id => {
+          const x = d.drinks[id];
+          if (pplNorm(x.name || '').indexOf(pplNorm(s[0])) === 0 && String(x.year || '') === s[1] && !x.parker) x.parker = s[2];
+        }));
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
@@ -7861,7 +7876,7 @@ function DrinksTab({data, upd, go}) {
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{list.length}/{all.length} · nota media {avg}</span>
         <ExportBtn file="Drinks" title="Drinks" disabled={!list.length} get={() => list.map(x => ({
           group: x.cat || 'Otras', head: x.name + (x.year ? ' ' + x.year : ''),
-          meta: [DR_ST[x.status], x.style, x.maker, x.origin, x.grapes, x.abv ? x.abv + '%' : '', x.price ? x.price + ' €' : '', x.score ? 'Nota ' + x.score : ''],
+          meta: [DR_ST[x.status], x.style, x.maker, x.origin, x.grapes, x.abv ? x.abv + '%' : '', x.price ? x.price + ' €' : '', x.score ? 'Nota ' + x.score : '', x.parker ? 'Parker ' + x.parker : ''],
           text: [x.where && 'Dónde: ' + x.where, x.pairing && 'Maridaje: ' + x.pairing, x.rebuy && 'Repetir: ' + x.rebuy, x.notes].filter(Boolean).join('\n')}))}/>
         <Btn v="sec" onClick={() => setImp(true)} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
         <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Bebida</Btn>
@@ -7887,6 +7902,7 @@ function DrinksTab({data, upd, go}) {
               <th style={th} onClick={() => setS('maker')}>Bodega / marca{arrow('maker')}</th>
               <th style={th} onClick={() => setS('origin')}>Origen{arrow('origin')}</th>
               <th style={th} onClick={() => setS('score')}>Nota{arrow('score')}</th>
+              <th style={th} onClick={() => setS('parker')}>Parker{arrow('parker')}</th>
               <th style={th} onClick={() => setS('price')}>Precio{arrow('price')}</th>
               <th style={th} onClick={() => setS('status')}>Estado{arrow('status')}</th>
             </tr></thead>
@@ -7900,6 +7916,7 @@ function DrinksTab({data, upd, go}) {
                   <td style={td}>{r.maker}</td>
                   <td style={td}>{r.origin}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) : ''}</td>
+                  <td style={{...td, whiteSpace:'nowrap'}}>{r.parker || ''}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{drPrice(r.price)}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{DR_ST[r.status] || ''}</td>
                 </tr>
