@@ -6783,6 +6783,8 @@ const RS_DAYS = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
 const rsMap = r => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent((r.addr || (r.name + ' ' + (r.zone || ''))).trim());
 const rsPrice = p => p ? '€'.repeat(p) : '';
 const rsScore = s => s ? String(s).replace('.', ',') : '';
+// Días de cierre investigados en la web (1=Lun … 7=Dom); solo se aplican si el restaurante no tiene días marcados
+const RS_CLOSED = {'formatgeria':'23', 'pati de la tieta':'12', 'borda del cereta':'12', 'cal felipet':'123', 'dos palillos':'17', 'monterrey':'7', 'entrepedras':'1', 'pingallo':'1', 'casa patxi':'3', 'frade':'1', 'shunka':'1', 'abac':'23', 'lasarte':'17', "establiment":'2', 'la tana':'7', 'flor de tetuan':'1', 'circulo ecuestre':'7', 'via veneto':'17', 'sato':'17', 'balo':'17', 'ermitatge':'12', 'a taberna':'1', 'las redes':'3', 'casa carmela':'7', 'can pobla':'12', 'cal madu':'1', 'can sola':'12', 'el celler':'3', 'angie':'23', 'cal campas':'12345', 'rincon de pepe':'3'};
 const rsTags = r => String(r.tags || '').split(',').map(t => t.trim()).filter(Boolean);
 
 function RsCombo({value, options, onChange}) {
@@ -6843,7 +6845,6 @@ function RestModal({rest, zones, cuisines, upd, onClose}) {
             {L('Estado', <select value={f.status} onChange={e => set('status', e.target.value)} style={S.inp}>{Object.keys(RS_ST).map(k => <option key={k} value={k}>{RS_ST[k]}</option>)}</select>)}
             {L('Nota (0-10)', <input inputMode="decimal" value={f.scoreTxt != null ? f.scoreTxt : (f.score ? String(f.score).replace('.', ',') : '')} onChange={e => { const t = e.target.value; const n = Math.min(10, Math.max(0, parseFloat(t.replace(',', '.')) || 0)); setF(o => ({...o, scoreTxt: t, score: n})); }} placeholder="9,5" style={S.inp}/>)}
             {L('Precio', <select value={f.price || 0} onChange={e => set('price', parseInt(e.target.value))} style={S.inp}><option value={0}>–</option>{[1,2,3,4].map(n => <option key={n} value={n}>{'€'.repeat(n)}</option>)}</select>)}
-            {L('Etiquetas (separadas por coma)', <input value={f.tags} onChange={e => set('tags', e.target.value)} placeholder="Lujo, Michelin, Menú diario…" style={S.inp}/>)}
           </div>
           <div style={grid('1fr 1fr')}>
             {L('Web', <input value={f.url} onChange={e => set('url', e.target.value)} placeholder="https://…" style={S.inp}/>)}
@@ -6876,23 +6877,37 @@ function RestTab({data, upd}) {
   const [st, setSt] = useState('');
   const [cui, setCui] = useState('');
   const [pr, setPr] = useState('');
-  const [tag, setTag] = useState('');
   const [openOn, setOpenOn] = useState('');
+  const [minSc, setMinSc] = useState('');
   const [sort, setSort] = useState({k:'name', dir:1});
   const [edit, setEdit] = useState(null);
   const [imp, setImp] = useState(null);
   const all = Object.keys(data.rests || {}).map(id => ({id, ...data.rests[id], status: data.rests[id].status === 'V' ? 'V' : 'T'}));
+  useEffect(() => {
+    const ids = Object.keys(data.rests || {}).filter(id => !data.rests[id].closed && !data.rests[id].closedSet);
+    const hit = ids.filter(id => { const n = pplNorm(data.rests[id].name || ''); return Object.keys(RS_CLOSED).some(k => n.indexOf(k) >= 0); });
+    if (hit.length) upd(d => { hit.forEach(id => { const r = d.rests && d.rests[id]; if (!r || r.closed) return; const n = pplNorm(r.name || ''); const k = Object.keys(RS_CLOSED).find(k => n.indexOf(k) >= 0); if (k) r.closed = RS_CLOSED[k]; }); });
+  }, [Object.keys(data.rests || {}).filter(id => !data.rests[id].closed).length]);
+  useEffect(() => {
+    const tg = Object.keys(data.rests || {}).filter(id => String(data.rests[id].tags || '').trim());
+    if (tg.length) upd(d => { tg.forEach(id => {
+      const r = d.rests && d.rests[id]; if (!r) return;
+      const t = String(r.tags || '').trim(), c = String(r.cuisine || '').trim();
+      const nt = pplNorm(t), nc = pplNorm(c);
+      r.cuisine = !c ? t : (nt.indexOf(nc) >= 0 ? t : nc.indexOf(nt) >= 0 ? c : c + ', ' + t);
+      r.tags = '';
+    }); });
+  }, [Object.keys(data.rests || {}).filter(id => String(data.rests[id].tags || '').trim()).length]);
   useEffect(() => {
     const ids = Object.keys(data.rests || {}).filter(id => data.rests[id].status === 'R');
     if (ids.length) upd(d => { ids.forEach(id => { if (d.rests && d.rests[id]) d.rests[id].status = 'T'; }); });
   }, [Object.keys(data.rests || {}).filter(id => data.rests[id].status === 'R').length]);
   const zones = [...new Set(all.map(r => r.zone).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const cuisines = [...new Set(all.map(r => r.cuisine).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-  const tags = [...new Set(all.flatMap(rsTags))].sort((a, b) => a.localeCompare(b, 'es'));
   const nq = pplNorm(q.trim());
   const list = all.filter(r => (!zone || r.zone === zone) && (!st || r.status === st) && (!cui || r.cuisine === cui) &&
-    (!pr || r.price === parseInt(pr)) && (!tag || rsTags(r).indexOf(tag) >= 0) &&
-    (!openOn || String(r.closed || '').indexOf(openOn) < 0) &&
+    (!pr || r.price === parseInt(pr)) &&
+    (!openOn || String(r.closed || '').indexOf(openOn) < 0) && (!minSc || (r.score || 0) >= parseFloat(minSc)) &&
     (!nq || pplNorm([r.name, r.zone, r.cuisine, r.tags, r.notes, r.stops].join(' ')).indexOf(nq) >= 0))
     .sort((a, b) => {
       const k = sort.k;
@@ -6928,8 +6943,8 @@ function RestTab({data, upd}) {
         <select value={zone} onChange={e => setZone(e.target.value)} style={sel}><option value="">Todas las zonas</option>{zones.map(t => <option key={t} value={t}>{t}</option>)}</select>
         <select value={cui} onChange={e => setCui(e.target.value)} style={sel}><option value="">Toda cocina</option>{cuisines.map(t => <option key={t} value={t}>{t}</option>)}</select>
         <select value={pr} onChange={e => setPr(e.target.value)} style={sel}><option value="">Todo precio</option>{[1,2,3,4].map(n => <option key={n} value={n}>{'€'.repeat(n)}</option>)}</select>
-        {tags.length > 0 && <select value={tag} onChange={e => setTag(e.target.value)} style={sel}><option value="">Todas las etiquetas</option>{tags.map(t => <option key={t} value={t}>{t}</option>)}</select>}
         <select value={openOn} onChange={e => setOpenOn(e.target.value)} style={sel} title="Excluye los que tienes marcados como cerrados ese día"><option value="">Abierto cualquier día</option>{RS_DAYS.map((dn, i) => <option key={dn} value={i + 1}>Abierto {dn}</option>)}</select>
+        <select value={minSc} onChange={e => setMinSc(e.target.value)} style={sel} title="Nota mínima"><option value="">Cualquier nota</option>{[5,6,7,8,9,10].map(n => <option key={n} value={n}>Nota +{n}</option>)}</select>
         <Btn onClick={() => setEdit({...blank})} style={{fontSize:12, padding:'6px 14px'}}>+ Restaurante</Btn>
         <Btn v="sec" onClick={() => setImp('')} style={{fontSize:12, padding:'6px 14px'}}>Importar</Btn>
         <span style={{fontSize:12, color:'var(--muted)'}}>{list.length}/{all.length} · nota media {avg}</span>
@@ -6955,7 +6970,6 @@ function RestTab({data, upd}) {
               <th style={th} onClick={() => setS('score')}>Nota{arrow('score')}</th>
               <th style={th} onClick={() => setS('price')}>€{arrow('price')}</th>
               <th style={th} onClick={() => setS('status')}>Estado{arrow('status')}</th>
-              <th style={{...th, cursor:'default'}}>Etiquetas</th>
               <th style={{...th, cursor:'default'}}>Web</th>
             </tr></thead>
             <tbody>
@@ -6967,7 +6981,6 @@ function RestTab({data, upd}) {
                   <td style={{...td, whiteSpace:'nowrap'}}>{r.score ? rsScore(r.score) + '/10' : ''}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{rsPrice(r.price)}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{RS_ST[r.status] || ''}</td>
-                  <td style={{...td, color:'var(--muted)', fontSize:12}}>{rsTags(r).join(', ')}</td>
                   <td style={{...td, whiteSpace:'nowrap'}}>{r.url ? <a href={/^https?:/i.test(r.url) ? r.url : 'https://' + r.url} target="_blank" rel="noopener" onClick={e => e.stopPropagation()} style={{color:'var(--brand)', textDecoration:'none', fontSize:12.5}}>Web ↗</a> : null}</td>
                 </tr>
               ))}
