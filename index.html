@@ -2874,6 +2874,7 @@ function BackupManager({dRef, cryptoKey, open, onClose, onRestore}) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [hide, setHide] = useState(() => { try { return sessionStorage.getItem('eos-bk-hide') === '1'; } catch (e) { return false; } });
+  const [hideOff, setHideOff] = useState(() => { try { return localStorage.getItem('eos-bk-off') === '1'; } catch (e) { return false; } });
   const ran = useRef(false);
   const refresh = async h => { try { setFiles(await bkList(h)); } catch (e) { setFiles([]); } };
   const doBackup = async (h, tag) => {
@@ -2959,10 +2960,10 @@ function BackupManager({dRef, cryptoKey, open, onClose, onRestore}) {
   const last = files.length ? files.reduce((m, f) => f.modified > m ? f.modified : m, 0) : 0;
   const days = last ? (Date.now() - last) / 86400000 : null;
   const old = supported && dir && perm === 'granted' && files.length > 0 && days > 2;
-  const bar = txt => !hide && <div style={{position:'fixed', top:8, left:'50%', transform:'translateX(-50%)', zIndex:900, background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, boxShadow:'0 4px 16px rgba(0,0,0,0.2)', padding:'8px 12px', fontSize:13, display:'flex', gap:10, alignItems:'center', maxWidth:'92vw'}}>{txt}<Btn v="sec" onClick={() => { setHide(true); try { sessionStorage.setItem('eos-bk-hide', '1'); } catch (e) {} }} style={{fontSize:12, padding:'4px 10px'}}>Ocultar</Btn></div>;
+  const bar = txt => !hide && <div style={{position:'fixed', top:8, left:'50%', transform:'translateX(-50%)', zIndex:900, background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, boxShadow:'0 4px 16px rgba(0,0,0,0.2)', padding:'8px 12px', fontSize:13, display:'flex', gap:10, alignItems:'center', maxWidth:'92vw'}}>{txt}<Btn v="sec" onClick={() => { setHide(true); try { sessionStorage.setItem('eos-bk-hide', '1'); if (!dir) { localStorage.setItem('eos-bk-off', '1'); setHideOff(true); } } catch (e) {} }} style={{fontSize:12, padding:'4px 10px'}}>Ocultar</Btn></div>;
   return (
     <>
-      {supported && !open && !dir && bar(<><span>Las copias de seguridad no están activadas.</span><Btn onClick={() => window.dispatchEvent(new Event('eos-open-backups'))} style={{fontSize:12, padding:'4px 10px'}}>Activar</Btn></>)}
+      {supported && !open && !dir && !hideOff && bar(<><span>Las copias de seguridad no están activadas.</span><Btn onClick={() => window.dispatchEvent(new Event('eos-open-backups'))} style={{fontSize:12, padding:'4px 10px'}}>Activar</Btn></>)}
       {supported && !open && dir && perm === 'prompt' && bar(<><span>Reactiva las copias de seguridad (1 clic).</span><Btn onClick={reactivate} style={{fontSize:12, padding:'4px 10px'}}>Reactivar</Btn></>)}
       {old && !open && bar(<span style={{color:'var(--err-line)', fontWeight:600}}>La última copia de seguridad tiene {Math.floor(days)} días.</span>)}
       {open && (
