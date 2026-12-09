@@ -5126,16 +5126,18 @@ const PROJ_CATS = ['XE', 'CAREER', 'NEXT'];
 function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
   const isMobile = useIsMobile();
   const [pq, setPq] = useState('');
+  const [mq, setMq] = useState('');
   const [editing, setEditing] = useState(false);
   const draft = useRef(p.text || '');
   const open = p.open || {};
   const setP = (k, v) => upd(d => { if (d.projs && d.projs[id]) d.projs[id][k] = v; });
   const tog = k => upd(d => { const q = d.projs[id]; q.open = q.open || {}; q.open[k] = !q.open[k]; });
   const lbl = {fontSize:11, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.4, marginBottom:3};
-  const blk = (k, title, count, body) => (
+  const blk = (k, title, count, actions, body) => (
     <div style={{borderTop:'1px solid var(--border)'}}>
-      <div onClick={() => tog(k)} style={{padding:'8px 14px', cursor:'pointer', fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, userSelect:'none'}}>
-        {open[k] ? '▾' : '▸'} {title}{count != null ? ' (' + count + ')' : ''}
+      <div onClick={() => tog(k)} style={{padding:'6px 14px', cursor:'pointer', display:'flex', alignItems:'center', gap:8, minHeight:34}}>
+        <span style={{flex:1, fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, userSelect:'none'}}>{open[k] ? '▾' : '▸'} {title}{count != null ? ' (' + count + ')' : ''}</span>
+        {actions && <div onClick={e => e.stopPropagation()} style={{display:'flex', gap:6}}>{actions}</div>}
       </div>
       {open[k] && <div style={{padding:'2px 14px 12px'}}>{body}</div>}
     </div>
@@ -5152,20 +5154,23 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
     upd(d => { d.people = d.people || {}; d.people[pid] = {name, text:''}; d.projs[id].pids = (d.projs[id].pids || []).concat(pid); });
     setPq('');
   };
-  const mts = Object.keys(data.meetings || {}).map(x => ({id:x, ...data.meetings[x]})).filter(m => m.pj === id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const fd = s => s ? s.split('-').reverse().join('/') : '';
+  const allM = Object.keys(data.meetings || {}).map(x => ({id:x, ...data.meetings[x]}));
+  const mts = allM.filter(m => m.pj === id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const nm = pplNorm(mq.trim());
+  const msugg = nm ? allM.filter(m => m.pj !== id && pplNorm([m.title, m.org, fd(m.date), m.date, m.people, mtLinked(m, data).map(x => x.name).join(' ')].join(' ')).indexOf(nm) >= 0).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 8) : [];
+  const linkM = mid => { upd(d => { if (d.meetings && d.meetings[mid]) d.meetings[mid].pj = id; }); setMq(''); };
+  const unlinkM = mid => upd(d => { if (d.meetings && d.meetings[mid]) d.meetings[mid].pj = ''; });
   const chip = {display:'inline-flex', alignItems:'center', gap:4, background:'var(--brand-soft)', color:'var(--brand)', borderRadius:12, padding:'2px 8px', fontSize:12, marginRight:6, marginBottom:4};
   const addCat = () => { const n = (prompt('Nueva categoría:') || '').trim().toUpperCase(); if (!n) return; upd(d => { d.projCats = (d.projCats && d.projCats.length ? d.projCats : PROJ_CATS.slice()); if (d.projCats.indexOf(n) < 0) d.projCats.push(n); d.projs[id].cat = n; }); };
-  const startEdit = () => { draft.current = p.text || ''; setEditing(true); };
+  const startEdit = () => { draft.current = p.text || ''; setEditing(true); if (!open.notes) tog('notes'); };
+  const sb = {fontSize:12, padding:'3px 10px'};
   return (
-    <div style={{...S.card, padding:0, marginBottom:12, overflow:'hidden'}}>
-      <div style={{padding:'10px 14px', display:'flex', gap:10, alignItems:'center', flexWrap:'wrap'}}>
-        <div style={{fontSize:16, fontWeight:700, color:'var(--text)', flex:1, minWidth:120}}>{p.name || '(sin nombre)'}</div>
-        {p.cat && <span style={{fontSize:11, fontWeight:700, background:'var(--surface-alt)', borderRadius:10, padding:'2px 9px', color:'var(--muted)'}}>{p.cat}</span>}
-        <span style={{fontSize:12, color:'var(--muted)'}}>{fd(p.created)}</span>
-      </div>
+    <div style={{...S.card, padding:0, marginBottom:10, overflow:'hidden', borderLeft:'3px solid var(--brand)'}}>
       {blk('ficha', 'Ficha', null, (
-        <div style={{display:'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '2fr 1fr 1fr', gap:'8px 10px', alignItems:'end'}}>
+        <Btn v="sec" onClick={() => { if (confirm('¿Borrar el proyecto "' + (p.name || '') + '"? Las reuniones y personas no se borran.')) upd(d => { delete d.projs[id]; Object.keys(d.meetings || {}).forEach(m => { if (d.meetings[m].pj === id) d.meetings[m].pj = ''; }); }); }} style={sb}>Borrar</Btn>
+      ), (
+        <div style={{display:'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '2fr 1fr 1fr auto', gap:'8px 10px', alignItems:'end'}}>
           <div><div style={lbl}>Nombre</div><input value={p.name || ''} onChange={e => setP('name', e.target.value)} placeholder="Nombre del proyecto" style={S.inp}/></div>
           <div><div style={lbl}>Fecha de creación</div><input type="date" value={p.created || ''} onChange={e => setP('created', e.target.value)} style={S.inp}/></div>
           <div><div style={lbl}>Categoría</div>
@@ -5174,13 +5179,10 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
               <Btn v="sec" onClick={addCat} style={{fontSize:12, padding:'4px 10px'}} title="Añadir categoría">+</Btn>
             </div>
           </div>
-          <label style={{display:'flex', gap:6, alignItems:'center', fontSize:13, cursor:'pointer'}}><input type="checkbox" checked={p.active !== false} onChange={e => setP('active', e.target.checked)}/> Activo</label>
-          <div style={{gridColumn: isMobile ? 'auto' : 'span 2', textAlign:'right'}}>
-            <Btn v="sec" onClick={() => { if (confirm('¿Borrar el proyecto "' + (p.name || '') + '"? Las reuniones y personas no se borran.')) upd(d => { delete d.projs[id]; Object.keys(d.meetings || {}).forEach(m => { if (d.meetings[m].pj === id) d.meetings[m].pj = ''; }); }); }} style={{fontSize:12, padding:'5px 12px'}}>Borrar proyecto</Btn>
-          </div>
+          <label style={{display:'flex', gap:6, alignItems:'center', fontSize:13, cursor:'pointer', paddingBottom:8}}><input type="checkbox" checked={p.active !== false} onChange={e => setP('active', e.target.checked)}/> Activo</label>
         </div>
       ))}
-      {blk('people', 'People', pids.length, (
+      {blk('people', 'People', pids.length, null, (
         <div style={{position:'relative'}}>
           <div style={{marginBottom:4}}>
             {pids.map(x => <span key={x} style={chip}><span style={{cursor:'pointer'}} onClick={() => goPerson(x)}>{data.people[x].name}</span><span onClick={() => setP('pids', pids.filter(y => y !== x))} style={{cursor:'pointer', color:'var(--muted)', fontSize:14, lineHeight:1}}>×</span></span>)}
@@ -5195,27 +5197,36 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
           )}
         </div>
       ))}
-      {blk('meetings', 'Meetings', mts.length, (
+      {blk('meetings', 'Meetings', mts.length, <Btn v="sec" onClick={() => { if (!open.meetings) tog('meetings'); newMeeting(id); }} style={sb}>+ Reunión</Btn>, (
         <div>
           {mts.map(m => (
-            <div key={m.id} onClick={() => goMeeting(m.id)} style={{display:'flex', gap:10, padding:'6px 0', borderBottom:'1px solid var(--surface-alt)', cursor:'pointer', fontSize:13}}>
-              <span style={{color:'var(--muted)', whiteSpace:'nowrap'}}>{fd(m.date)}</span>
-              <span style={{fontWeight:600}}>{m.org}</span>
-              <span style={{color:'var(--muted)', flex:1, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{m.title}</span>
+            <div key={m.id} style={{display:'flex', gap:10, padding:'6px 0', borderBottom:'1px solid var(--surface-alt)', fontSize:13, alignItems:'center'}}>
+              <div onClick={() => goMeeting(m.id)} style={{display:'flex', gap:10, flex:1, minWidth:0, cursor:'pointer'}}>
+                <span style={{color:'var(--muted)', whiteSpace:'nowrap'}}>{fd(m.date)}</span>
+                <span style={{fontWeight:600}}>{m.org}</span>
+                <span style={{color:'var(--muted)', flex:1, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{m.title}</span>
+              </div>
+              <span onClick={() => unlinkM(m.id)} title="Quitar del proyecto" style={{cursor:'pointer', color:'var(--muted)', fontSize:15}}>×</span>
             </div>
           ))}
           {!mts.length && <div style={{fontSize:12, color:'var(--muted-soft)', marginBottom:6}}>Sin reuniones.</div>}
-          <Btn v="sec" onClick={() => newMeeting(id)} style={{fontSize:12, padding:'5px 12px', marginTop:8}}>+ Reunión</Btn>
+          <input value={mq} onChange={e => setMq(e.target.value)} placeholder="Vincular reunión existente: busca por asunto, organización, persona o fecha…" style={{...S.inp, marginTop:8}}/>
+          {nm && (
+            <div style={{border:'1px solid var(--border)', borderRadius:8, background:'var(--surface)', marginTop:4, overflow:'hidden'}}>
+              {msugg.map(m => <div key={m.id} onClick={() => linkM(m.id)} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', borderBottom:'1px solid var(--surface-alt)'}}>
+                <span style={{color:'var(--muted)'}}>{fd(m.date)}</span> · <b>{m.org}</b> {m.title}
+                {m.pj && data.projs && data.projs[m.pj] && <span style={{color:'var(--brand)', fontSize:12}}> (ahora en: {data.projs[m.pj].name || 'otro proyecto'})</span>}
+              </div>)}
+              {!msugg.length && <div style={{padding:'7px 10px', fontSize:12, color:'var(--muted-soft)'}}>Sin resultados.</div>}
+            </div>
+          )}
         </div>
       ))}
-      {blk('notes', 'Notas', null, (
+      {blk('notes', 'Notas', null, !editing ? <Btn v="sec" onClick={startEdit} style={sb}>Editar</Btn> : <>
+        <Btn onClick={() => { setP('text', draft.current); setEditing(false); }} style={sb}>Guardar</Btn>
+        <Btn v="sec" onClick={() => setEditing(false)} style={sb}>Cancelar</Btn>
+      </>, (
         <div>
-          <div style={{display:'flex', gap:6, justifyContent:'flex-end', marginBottom:8}}>
-            {!editing ? <Btn v="sec" onClick={startEdit} style={{fontSize:12, padding:'5px 12px'}}>Editar</Btn> : <>
-              <Btn onClick={() => { setP('text', draft.current); setEditing(false); }} style={{fontSize:12, padding:'5px 12px'}}>Guardar</Btn>
-              <Btn v="sec" onClick={() => setEditing(false)} style={{fontSize:12, padding:'5px 12px'}}>Cancelar</Btn>
-            </>}
-          </div>
           {editing
             ? <RichEditor key={'e' + id} initial={p.text} onChange={h => { draft.current = h; }} minHeight={260}/>
             : (p.text ? <div className="rich" dangerouslySetInnerHTML={{__html: p.text}} style={{minWidth:0, maxWidth:'100%', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', background:'var(--surface)'}}/> : <div style={{fontSize:12, color:'var(--muted-soft)'}}>Sin notas. Pulsa Editar.</div>)}
@@ -5227,15 +5238,28 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
 function ProjectsTab({data, upd, goPerson, goMeeting}) {
   const [cf, setCf] = useState('');
   const [medit, setMedit] = useState(null);
+  const sel = (data.projUi && data.projUi.sel) || '';
+  const setSel = id => upd(d => { d.projUi = d.projUi || {}; d.projUi.sel = d.projUi.sel === id ? '' : id; });
   const cats = data.projCats && data.projCats.length ? data.projCats : PROJ_CATS;
   const all = Object.keys(data.projs || {}).map(id => ({id, ...data.projs[id]}));
-  const srt = (a, b) => (cats.indexOf(a.cat) < 0 ? 99 : cats.indexOf(a.cat)) - (cats.indexOf(b.cat) < 0 ? 99 : cats.indexOf(b.cat)) || (a.name || '').localeCompare(b.name || '', 'es');
+  const srt = (a, b) => (b.created || '').localeCompare(a.created || '') || (a.name || '').localeCompare(b.name || '', 'es');
   const vis = all.filter(p => !cf || p.cat === cf).sort(srt);
   const act = vis.filter(p => p.active !== false), ina = vis.filter(p => p.active === false);
   const inaOpen = !!(data.projUi && data.projUi.inactive);
-  const add = () => upd(d => { d.projs = d.projs || {}; d.projs[uid() + uid()] = {name:'', created: todayStr(), cat: cf || cats[0], active:true, text:'', pids:[], open:{ficha:true, people:true, meetings:true, notes:true}}; });
+  const add = () => { const id = uid() + uid(); upd(d => { d.projs = d.projs || {}; d.projs[id] = {name:'', created: todayStr(), cat: cf || cats[0], active:true, text:'', pids:[], open:{ficha:true}}; d.projUi = d.projUi || {}; d.projUi.sel = id; }); };
   const orgs = [...new Set(Object.keys(data.meetings || {}).map(x => data.meetings[x].org).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
-  const card = p => <ProjCard key={p.id} id={p.id} p={p} data={data} upd={upd} cats={cats} goPerson={goPerson} goMeeting={goMeeting} newMeeting={pid => setMedit({id:null, date: todayStr(), org:'', people:'', pids:[], title:'', summary:'', next:'', pj: pid})}/>;
+  const fd = s => s ? s.split('-').reverse().join('/') : '';
+  const row = p => (
+    <div key={p.id}>
+      <div onClick={() => setSel(p.id)} style={{display:'flex', gap:10, alignItems:'center', padding:'7px 12px', cursor:'pointer', borderBottom:'1px solid var(--surface-alt)', background: sel === p.id ? 'var(--brand-soft)' : 'transparent'}}>
+        <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap', minWidth:78}}>{fd(p.created)}</span>
+        <span style={{fontSize:11, fontWeight:700, background:'var(--surface-alt)', borderRadius:10, padding:'2px 9px', color:'var(--muted)', minWidth:50, textAlign:'center'}}>{p.cat || '—'}</span>
+        <span style={{fontSize:14, fontWeight:600, color:'var(--text)', flex:1, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{p.name || '(sin nombre)'}</span>
+        <span style={{color:'var(--muted)', fontSize:12}}>{sel === p.id ? '▾' : '▸'}</span>
+      </div>
+      {sel === p.id && <div style={{padding:'8px 0 4px'}}><ProjCard id={p.id} p={p} data={data} upd={upd} cats={cats} goPerson={goPerson} goMeeting={goMeeting} newMeeting={pid => setMedit({id:null, date: todayStr(), org:'', people:'', pids:[], title:'', summary:'', next:'', pj: pid})}/></div>}
+    </div>
+  );
   const chipB = (v, lab) => <span key={v} onClick={() => setCf(v)} style={{cursor:'pointer', fontSize:12, fontWeight:600, padding:'4px 12px', borderRadius:14, border:'1px solid var(--border)', background: cf === v ? 'var(--brand)' : 'var(--surface)', color: cf === v ? '#fff' : 'var(--text)'}}>{lab}</span>;
   return (
     <div>
@@ -5244,12 +5268,14 @@ function ProjectsTab({data, upd, goPerson, goMeeting}) {
         <Btn onClick={add} style={{fontSize:13}}>+ Proyecto</Btn>
         {chipB('', 'Todos')}{cats.map(c => chipB(c, c))}
       </div>
-      {act.length === 0 && <div style={{...S.card, textAlign:'center', color:'var(--muted-soft)', padding:28, fontSize:13}}>No hay proyectos activos.</div>}
-      {act.map(card)}
+      <div style={{...S.card, padding:0, overflow:'hidden'}}>
+        {act.length === 0 && <div style={{textAlign:'center', color:'var(--muted-soft)', padding:20, fontSize:13}}>No hay proyectos activos.</div>}
+        {act.map(row)}
+      </div>
       {ina.length > 0 && (
         <div style={{marginTop:18}}>
-          <div onClick={() => upd(d => { d.projUi = d.projUi || {}; d.projUi.inactive = !d.projUi.inactive; })} style={{cursor:'pointer', fontSize:13, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, marginBottom:10, userSelect:'none'}}>{inaOpen ? '▾' : '▸'} Proyectos no activos ({ina.length})</div>
-          {inaOpen && ina.map(card)}
+          <div onClick={() => upd(d => { d.projUi = d.projUi || {}; d.projUi.inactive = !d.projUi.inactive; })} style={{cursor:'pointer', fontSize:13, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, marginBottom:8, userSelect:'none'}}>{inaOpen ? '▾' : '▸'} Proyectos no activos ({ina.length})</div>
+          {inaOpen && <div style={{...S.card, padding:0, overflow:'hidden'}}>{ina.map(row)}</div>}
         </div>
       )}
       {medit && <MeetingModal key="pj-new" item={medit} orgs={orgs} data={data} upd={upd} onClose={() => setMedit(null)}/>}
