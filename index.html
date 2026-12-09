@@ -8174,6 +8174,16 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
     upd(d => { d.meetings = d.meetings || {}; d.meetings[id] = rec; });
     idRef.current = id; setF({...rec, id}); setOpen(false);
   };
+  const close = () => {
+    if (timer.current) { clearTimeout(timer.current); timer.current = null; }
+    if (f.title.trim() || f.org.trim()) {
+      const id = idRef.current || (uid() + uid());
+      const rec = {...f}; delete rec.id;
+      rec.title = rec.title.trim(); rec.org = rec.org.trim(); rec.pids = pids; rec.people = extras.join(', '); rec.summary = sumRef.current;
+      upd(d => { d.meetings = d.meetings || {}; d.meetings[id] = rec; });
+    }
+    onClose();
+  };
   const del = () => {
     if (!idRef.current || !confirm('¿Borrar esta reunión?')) return;
     const id = idRef.current;
@@ -8195,14 +8205,14 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
   const chip = (key, label, bg, onX) => <span key={key} style={{display:'inline-flex', alignItems:'center', gap:4, background:bg, color:'var(--text)', borderRadius:12, padding:'2px 8px', fontSize:12, marginRight:6, marginBottom:4}}>{label}<span onClick={onX} style={{cursor:'pointer', color:'var(--muted)', fontSize:14, lineHeight:1}}>×</span></span>;
   const meta = [f.date ? f.date.split('-').reverse().join('/') : '', f.org, pids.map(id => data.people[id].name).concat(extras).join(', ')].filter(Boolean).join(' · ');
   return (
-    <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 'env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0' : 16, boxSizing:'border-box', overflow:'hidden', overscrollBehavior:'contain', touchAction:'pan-y'}}>
+    <div onClick={close} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 'env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px) 0' : 16, boxSizing:'border-box', overflow:'hidden', overscrollBehavior:'contain', touchAction:'pan-y'}}>
       <div onClick={e => e.stopPropagation()} style={{touchAction:'pan-y', minWidth:0, background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:1000, height: isMobile ? '100%' : '92vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
         <div style={{display:'flex', gap:12, alignItems:'center', padding:'14px 18px', borderBottom:'1px solid var(--border)'}}>
           <div style={{flex:1, minWidth:0}}>
             <div style={{fontSize:17, fontWeight:600, color:'var(--text)'}}>{f.title || f.org || 'Nueva reunión'}</div>
             <div style={{fontSize:12, color:'var(--muted)', marginTop:2}}>{meta}</div>
           </div>
-          <div onClick={onClose} style={isMobile ? {cursor:'pointer', color:'var(--brand)', fontSize:15, fontWeight:600, padding:'12px 14px 12px 4px', margin:'-12px 0', order:-1, whiteSpace:'nowrap', flexShrink:0} : {cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>{isMobile ? '‹ Atrás' : '✕'}</div>
+          <div onClick={close} style={isMobile ? {cursor:'pointer', color:'var(--brand)', fontSize:15, fontWeight:600, padding:'12px 14px 12px 4px', margin:'-12px 0', order:-1, whiteSpace:'nowrap', flexShrink:0} : {cursor:'pointer', fontSize:20, color:'var(--muted)', padding:'0 6px'}}>{isMobile ? '‹ Atrás' : '✕'}</div>
         </div>
         <div style={{borderBottom:'1px solid var(--border)'}}>
           <div onClick={() => setOpen(o => !o)} style={{padding:'9px 18px', cursor:'pointer', fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, userSelect:'none'}}>
