@@ -5248,7 +5248,7 @@ function ProjectsTab({data, upd, goPerson, goMeeting}) {
   const setSel = id => upd(d => { d.projUi = d.projUi || {}; d.projUi.sel = d.projUi.sel === id ? '' : id; });
   const cats = data.projCats && data.projCats.length ? data.projCats : PROJ_CATS;
   const all = Object.keys(data.projs || {}).map(id => ({id, ...data.projs[id]}));
-  const srt = (a, b) => (b.created || '').localeCompare(a.created || '') || (a.name || '').localeCompare(b.name || '', 'es');
+  const srt = (a, b) => (a.cat || '').localeCompare(b.cat || '', 'es') || (a.name || '').localeCompare(b.name || '', 'es');
   const vis = all.filter(p => !cf || p.cat === cf).sort(srt);
   const act = vis.filter(p => p.active !== false), ina = vis.filter(p => p.active === false);
   const inaOpen = !!(data.projUi && data.projUi.inactive);
