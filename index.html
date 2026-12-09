@@ -5231,11 +5231,10 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
       ))}
       {blk('notes', 'Notas', null, !editing ? <Btn v="sec" onClick={startEdit} style={sb}>Editar</Btn> : <>
         <Btn onClick={() => { setP('text', draft.current); setEditing(false); }} style={sb}>Guardar</Btn>
-        <Btn v="sec" onClick={() => setEditing(false)} style={sb}>Cancelar</Btn>
       </>, (
         <div>
           {editing
-            ? <RichEditor key={'e' + id} initial={p.text} onChange={h => { draft.current = h; }} minHeight={260}/>
+            ? <RichEditor key={'e' + id} initial={p.text} onChange={h => { draft.current = h; setP('text', h); }} minHeight={260}/>
             : (p.text ? <div className="rich" dangerouslySetInnerHTML={{__html: p.text}} style={{minWidth:0, maxWidth:'100%', border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:'14px 16px', fontSize:15, lineHeight:1.6, color:'var(--text)', background:'var(--surface)'}}/> : <div style={{fontSize:12, color:'var(--muted-soft)'}}>Sin notas. Pulsa Editar.</div>)}
         </div>
       ))}
@@ -8242,8 +8241,7 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
                 </div>
               ))}
               {L('Próximos pasos', <textarea value={f.next} onChange={e => set('next', e.target.value)} style={{...S.ta, minHeight:60}}/>)}
-              <div style={{display:'flex', gap:8, justifyContent:'space-between'}}>
-                <Btn onClick={saveData}>Guardar datos</Btn>
+              <div style={{display:'flex', gap:8, justifyContent:'flex-end'}}>
                 {f.id && <Btn v="sec" onClick={del}>Borrar reunión</Btn>}
               </div>
             </div>
@@ -8286,6 +8284,7 @@ function MeetingsTab({data, upd, goPerson, go}) {
   const isMobile = useIsMobile();
   const [q, setQ] = useState('');
   const [org, setOrg] = useState('');
+  const [pjf, setPjf] = useState('');
   const [edit, setEdit] = useState(null);
   const [sort, setSort] = useState({k:'', dir:1});
   const [hov, setHov] = useState(null);
@@ -8306,7 +8305,7 @@ function MeetingsTab({data, upd, goPerson, go}) {
   }, [Object.keys(data.meetings || {}).filter(id => !data.meetings[id].pids).length]);
   const orgs = [...new Set(all.map(r => r.org).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
   const nq = pplNorm(q.trim());
-  const list = all.filter(r => (!org || r.org === org) && (!nq || pplNorm([r.title, r.org, r.people, mtLinked(r, data).map(p => p.name).join(' '), bkText(r.summary), r.next].join(' ')).indexOf(nq) >= 0))
+  const list = all.filter(r => (!org || r.org === org) && (!pjf || r.pj === pjf) && (!nq || pplNorm([r.title, r.org, r.people, mtLinked(r, data).map(p => p.name).join(' '), bkText(r.summary), r.next].join(' ')).indexOf(nq) >= 0))
     .sort((a, b) => {
       if (!sort.k) return (b.date || '').localeCompare(a.date || '');
       const g = r => sort.k === 'pj' ? pjName(r) : sort.k === 'people' ? mtLinked(r, data).map(p => p.name).concat(mtExtras(r)).join(', ') : sort.k === 'summary' ? bkText(r.summary) : (r[sort.k] || '');
@@ -8338,6 +8337,7 @@ function MeetingsTab({data, upd, goPerson, go}) {
       <div style={{display:'flex', gap:6, alignItems:'center', flexWrap: isMobile ? 'wrap' : 'nowrap', marginBottom:12}}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar…" style={{...S.inp, flex:'1 1 160px', minWidth:100, maxWidth:320, fontSize:13}}/>
         <select value={org} onChange={e => setOrg(e.target.value)} style={{...S.inp, width:'auto', fontSize:13, padding:'7px 6px', maxWidth:220}}><option value="">Todas las organizaciones</option>{orgs.map(o => <option key={o} value={o}>{o}</option>)}</select>
+        <select value={pjf} onChange={e => setPjf(e.target.value)} style={{...S.inp, width:'auto', fontSize:13, padding:'7px 6px', maxWidth:220}}><option value="">Todos los proyectos</option>{Object.keys(data.projs || {}).sort((a, b) => (data.projs[a].name || '').localeCompare(data.projs[b].name || '', 'es')).map(x => <option key={x} value={x}>{data.projs[x].name || '(sin nombre)'}{data.projs[x].active === false ? ' (no activo)' : ''}</option>)}</select>
       </div>
       {!all.length && <div style={{...S.card, color:'var(--muted)', fontSize:13}}>Aún no hay reuniones. Pulsa "+ Reunión".</div>}
       {all.length > 0 && !isMobile && (
