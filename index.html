@@ -5168,7 +5168,7 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
   const startEdit = () => { draft.current = p.text || ''; setEditing(true); if (!open.notes) tog('notes'); };
   const sb = {fontSize:12, padding:'3px 10px'};
   return (
-    <div style={{...S.card, padding:0, marginBottom:10, overflow:'hidden'}}>
+    <div style={{background:'var(--surface)', border:'1px solid var(--border)', borderRadius:'var(--r-md)', overflow:'hidden'}}>
       {blk('ficha', 'Ficha', null, (
         <Btn v="sec" onClick={() => { if (confirm('¿Borrar el proyecto "' + (p.name || '') + '"? Las reuniones y personas no se borran.')) upd(d => { delete d.projs[id]; Object.keys(d.meetings || {}).forEach(m => { if (d.meetings[m].pj === id) d.meetings[m].pj = ''; }); }); }} style={sb}>Borrar</Btn>
       ), (
@@ -5184,7 +5184,7 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
           <label style={{display:'flex', gap:6, alignItems:'center', fontSize:13, cursor:'pointer', paddingBottom:8}}><input type="checkbox" checked={p.active !== false} onChange={e => setP('active', e.target.checked)}/> Activo</label>
         </div>
       ))}
-      {blk('people', 'People', pids.length, <Btn v="sec" onClick={() => { if (!open.people) tog('people'); setAddPO(o => !o); setPq(''); }} style={sb}>+ Persona</Btn>, (
+      {blk('people', 'People', pids.length, <Btn v="sec" onClick={() => { if (!open.people) tog('people'); setAddPO(o => !o); setPq(''); }} style={sb}>+ People</Btn>, (
         <div style={{position:'relative'}}>
           <div style={{marginBottom:4}}>
             {pids.map(x => <span key={x} style={chip}><span style={{cursor:'pointer'}} onClick={() => goPerson(x)}>{data.people[x].name}</span><span onClick={() => setP('pids', pids.filter(y => y !== x))} style={{cursor:'pointer', color:'var(--muted)', fontSize:14, lineHeight:1}}>×</span></span>)}
@@ -5199,7 +5199,7 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
           )}
         </div>
       ))}
-      {blk('meetings', 'Meetings', mts.length, <Btn v="sec" onClick={() => { if (!open.meetings) tog('meetings'); setAddMO(o => !o); setMq(''); }} style={sb}>+ Reunión</Btn>, (
+      {blk('meetings', 'Meetings', mts.length, <Btn v="sec" onClick={() => { if (!open.meetings) tog('meetings'); setAddMO(o => !o); setMq(''); }} style={sb}>+ Meeting</Btn>, (
         <div>
           {mts.map(m => (
             <div key={m.id} style={{display:'flex', gap:10, padding:'6px 0', borderBottom:'1px solid var(--surface-alt)', fontSize:13, alignItems:'center'}}>
@@ -5212,15 +5212,15 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
               <span onClick={() => unlinkM(m.id)} title="Quitar del proyecto" style={{cursor:'pointer', color:'var(--muted)', fontSize:15}}>×</span>
             </div>
           ))}
-          {!mts.length && <div style={{fontSize:12, color:'var(--muted-soft)', marginBottom:6}}>Sin reuniones.</div>}
-          {addMO && <input autoFocus value={mq} onChange={e => setMq(e.target.value)} placeholder="Busca una reunión (asunto, organización, persona, fecha)…" style={{...S.inp, marginTop:8}}/>}
+          {!mts.length && <div style={{fontSize:12, color:'var(--muted-soft)', marginBottom:6}}>Sin meetings.</div>}
+          {addMO && <input autoFocus value={mq} onChange={e => setMq(e.target.value)} placeholder="Busca un meeting (asunto, organización, persona, fecha)…" style={{...S.inp, marginTop:8}}/>}
           {addMO && (
             <div style={{border:'1px solid var(--border)', borderRadius:8, background:'var(--surface)', marginTop:4, overflow:'hidden'}}>
               {msugg.map(m => <div key={m.id} onClick={() => linkM(m.id)} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', borderBottom:'1px solid var(--surface-alt)'}}>
                 <span style={{color:'var(--muted)'}}>{fd(m.date)}</span> · <b>{m.org}</b> {m.title}
                 {m.pj && data.projs && data.projs[m.pj] && <span style={{color:'var(--brand)', fontSize:12}}> (ahora en: {data.projs[m.pj].name || 'otro proyecto'})</span>}
               </div>)}
-              <div onClick={() => { setAddMO(false); setMq(''); newMeeting(id); }} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', color:'var(--brand)'}}>+ Crear reunión nueva</div>
+              <div onClick={() => { setAddMO(false); setMq(''); newMeeting(id); }} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', color:'var(--brand)'}}>+ Crear meeting nuevo</div>
             </div>
           )}
         </div>
@@ -5260,7 +5260,7 @@ function ProjectsTab({data, upd, goPerson, goMeeting}) {
         <span style={{fontSize:14, fontWeight:600, color:'var(--text)', flex:1, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{p.name || '(sin nombre)'}</span>
         <span style={{color:'var(--muted)', fontSize:12}}>{sel === p.id ? '▾' : '▸'}</span>
       </div>
-      {sel === p.id && <div style={{padding:'8px 0 4px'}}><ProjCard id={p.id} p={p} data={data} upd={upd} cats={cats} goPerson={goPerson} goMeeting={mid => setMedit({id:null, date:'', org:'', people:'', pids:[], title:'', summary:'', next:'', pj:'', ...data.meetings[mid], id: mid})} newMeeting={pid => setMedit({id:null, date: todayStr(), org:'', people:'', pids:[], title:'', summary:'', next:'', pj: pid})}/></div>}
+      {sel === p.id && <div style={{padding:'10px 12px 14px', background:'var(--surface-alt)', borderBottom:'1px solid var(--border)'}}><ProjCard id={p.id} p={p} data={data} upd={upd} cats={cats} goPerson={goPerson} goMeeting={mid => setMedit({id:null, date:'', org:'', people:'', pids:[], title:'', summary:'', next:'', pj:'', ...data.meetings[mid], id: mid})} newMeeting={pid => setMedit({id:null, date: todayStr(), org:'', people:'', pids:[], title:'', summary:'', next:'', pj: pid})}/></div>}
     </div>
   );
   const chipB = (v, lab) => <span key={v} onClick={() => setCf(v)} style={{cursor:'pointer', fontSize:12, fontWeight:600, padding:'4px 12px', borderRadius:14, border:'1px solid var(--border)', background: cf === v ? 'var(--brand)' : 'var(--surface)', color: cf === v ? '#fff' : 'var(--text)'}}>{lab}</span>;
