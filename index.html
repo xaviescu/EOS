@@ -5185,9 +5185,12 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
         </div>
         <div style={{marginTop:10}}>
           <div style={{position:'relative'}}>
-          <div style={{marginBottom:4}}>
+          <div style={{marginBottom:4, display:'flex', gap:8, alignItems:'flex-start'}}>
+            <span style={{...lbl, marginBottom:0, paddingTop:4, whiteSpace:'nowrap'}}>People:</span>
+            <div style={{flex:1, minWidth:0}}>
             {pids.map(x => <span key={x} style={chip}><span style={{cursor:'pointer'}} onClick={() => goPerson(x)}>{data.people[x].name}</span><span onClick={() => setP('pids', pids.filter(y => y !== x))} style={{cursor:'pointer', color:'var(--muted)', fontSize:14, lineHeight:1}}>×</span></span>)}
-            {!pids.length && <span style={{fontSize:12, color:'var(--muted-soft)'}}>Nadie todavía.</span>}
+            {!pids.length && <span style={{fontSize:12, color:'var(--muted-soft)', lineHeight:'22px'}}>nadie todavía</span>}
+            </div>
           </div>
           {addPO && <input autoFocus value={pq} onChange={e => setPq(e.target.value)} placeholder="Busca una persona o escribe un nombre nuevo…" style={S.inp}/>}
           {addPO && (sugg.length > 0 || (np && !exact)) && (
