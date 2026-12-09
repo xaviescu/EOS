@@ -5139,7 +5139,7 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
     <div style={{borderTop:'1px solid var(--border)'}}>
       <div onClick={() => tog(k)} style={{padding:'6px 14px', cursor:'pointer', display:'flex', alignItems:'center', gap:8, minHeight:34}}>
         <span style={{flex:1, fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, userSelect:'none'}}>{open[k] ? '▾' : '▸'} {title}{count != null ? ' (' + count + ')' : ''}</span>
-        {actions && <div onClick={e => e.stopPropagation()} style={{display:'flex', gap:6}}>{actions}</div>}
+        {actions && open[k] && <div onClick={e => e.stopPropagation()} style={{display:'flex', gap:6}}>{actions}</div>}
       </div>
       {open[k] && <div style={{padding:'2px 14px 12px'}}>{body}</div>}
     </div>
@@ -5170,22 +5170,21 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
   return (
     <div style={{background:'var(--surface)', border:'1px solid var(--border)', borderRadius:'var(--r-md)', overflow:'hidden'}}>
       {blk('ficha', 'Ficha', null, (
-        <Btn v="sec" onClick={() => { if (confirm('¿Borrar el proyecto "' + (p.name || '') + '"? Las reuniones y personas no se borran.')) upd(d => { delete d.projs[id]; Object.keys(d.meetings || {}).forEach(m => { if (d.meetings[m].pj === id) d.meetings[m].pj = ''; }); }); }} style={sb}>Borrar</Btn>
+        <><Btn v="sec" onClick={() => { setAddPO(o => !o); setPq(''); }} style={sb}>+ People</Btn><Btn v="sec" onClick={() => { if (confirm('¿Borrar el proyecto "' + (p.name || '') + '"? Las reuniones y personas no se borran.')) upd(d => { delete d.projs[id]; Object.keys(d.meetings || {}).forEach(m => { if (d.meetings[m].pj === id) d.meetings[m].pj = ''; }); }); }} style={sb}>Borrar</Btn></>
       ), (
+        <>
         <div style={{display:'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '2fr 1fr 1fr auto', gap:'8px 10px', alignItems:'end'}}>
           <div><div style={lbl}>Nombre</div><input value={p.name || ''} onChange={e => setP('name', e.target.value)} placeholder="Nombre del proyecto" style={S.inp}/></div>
           <div><div style={lbl}>Fecha de creación</div><input type="date" value={p.created || ''} onChange={e => setP('created', e.target.value)} style={S.inp}/></div>
           <div><div style={lbl}>Categoría</div>
             <div style={{display:'flex', gap:6}}>
-              <select value={p.cat || ''} onChange={e => setP('cat', e.target.value)} style={{...S.inp, flex:1}}>{cats.map(c => <option key={c} value={c}>{c}</option>)}</select>
-              <Btn v="sec" onClick={addCat} style={{fontSize:12, padding:'4px 10px'}} title="Añadir categoría">+</Btn>
+              <select value={p.cat || ''} onChange={e => { if (e.target.value === '__new') addCat(); else setP('cat', e.target.value); }} style={{...S.inp, flex:1}}>{cats.map(c => <option key={c} value={c}>{c}</option>)}<option value="__new">+ Nueva categoría…</option></select>
             </div>
           </div>
-          <label style={{display:'flex', gap:6, alignItems:'center', fontSize:13, cursor:'pointer', paddingBottom:8}}><input type="checkbox" checked={p.active !== false} onChange={e => setP('active', e.target.checked)}/> Activo</label>
+          <div><div style={lbl}>Estado</div><select value={p.active === false ? '0' : '1'} onChange={e => setP('active', e.target.value === '1')} style={S.inp}><option value="1">Activo</option><option value="0">No activo</option></select></div>
         </div>
-      ))}
-      {blk('people', 'People', pids.length, <Btn v="sec" onClick={() => { if (!open.people) tog('people'); setAddPO(o => !o); setPq(''); }} style={sb}>+ People</Btn>, (
-        <div style={{position:'relative'}}>
+        <div style={{marginTop:10}}>
+          <div style={{position:'relative'}}>
           <div style={{marginBottom:4}}>
             {pids.map(x => <span key={x} style={chip}><span style={{cursor:'pointer'}} onClick={() => goPerson(x)}>{data.people[x].name}</span><span onClick={() => setP('pids', pids.filter(y => y !== x))} style={{cursor:'pointer', color:'var(--muted)', fontSize:14, lineHeight:1}}>×</span></span>)}
             {!pids.length && <span style={{fontSize:12, color:'var(--muted-soft)'}}>Nadie todavía.</span>}
@@ -5198,6 +5197,8 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
             </div>
           )}
         </div>
+        </div>
+        </>
       ))}
       {blk('meetings', 'Meetings', mts.length, <Btn v="sec" onClick={() => { if (!open.meetings) tog('meetings'); setAddMO(o => !o); setMq(''); }} style={sb}>+ Meeting</Btn>, (
         <div>
