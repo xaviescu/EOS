@@ -8209,7 +8209,7 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
             <div style={{padding:'2px 18px 10px', maxHeight: isMobile ? '55vh' : '50vh', overflowY:'auto'}}>
               <div style={{display:'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '0.7fr 1fr 1fr 1.3fr', gap:'0 10px'}}>
                 {L('Fecha', <input type="date" value={f.date} onChange={e => set('date', e.target.value)} style={S.inp}/>)}
-                {L('Organización', <><input list="mt-orgs" value={f.org} onChange={e => set('org', e.target.value)} style={S.inp}/><datalist id="mt-orgs">{orgs.map(o => <option key={o} value={o}/>)}</datalist></>)}
+                {L('Organización', <select value={f.org || ''} onChange={e => { if (e.target.value === '__new') { const n = (prompt('Nueva organización:') || '').trim(); if (n) set('org', n); } else set('org', e.target.value); }} style={S.inp}><option value="">—</option>{(f.org && orgs.indexOf(f.org) < 0 ? orgs.concat(f.org) : orgs).map(o => <option key={o} value={o}>{o}</option>)}<option value="__new">+ Nueva organización…</option></select>)}
                 {L('Proyecto', <select value={f.pj || ''} onChange={e => set('pj', e.target.value)} style={S.inp}><option value="">—</option>{Object.keys(data.projs || {}).filter(x => data.projs[x].active !== false || x === f.pj).sort((a, b) => (data.projs[a].name || '').localeCompare(data.projs[b].name || '', 'es')).map(x => <option key={x} value={x}>{data.projs[x].name || '(sin nombre)'}</option>)}</select>)}
                 {L('Asunto', <input value={f.title} onChange={e => set('title', e.target.value)} style={S.inp}/>)}
               </div>
