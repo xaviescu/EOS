@@ -5127,6 +5127,8 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
   const isMobile = useIsMobile();
   const [pq, setPq] = useState('');
   const [mq, setMq] = useState('');
+  const [addPO, setAddPO] = useState(false);
+  const [addMO, setAddMO] = useState(false);
   const [editing, setEditing] = useState(false);
   const draft = useRef(p.text || '');
   const open = p.open || {};
@@ -5147,26 +5149,26 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
   const np = pplNorm(pq.trim());
   const sugg = np ? people.filter(x => pids.indexOf(x.id) < 0 && pplNorm(x.name).indexOf(np) >= 0).slice(0, 6) : [];
   const exact = np && people.some(x => pplNorm(x.name).trim().replace(/\s+/g, ' ') === np.replace(/\s+/g, ' '));
-  const addP = pid => { setP('pids', pids.concat(pid)); setPq(''); };
+  const addP = pid => { setP('pids', pids.concat(pid)); setPq(''); setAddPO(false); };
   const createP = () => {
     const name = pq.trim(); if (!name) return;
     const pid = uid() + uid();
     upd(d => { d.people = d.people || {}; d.people[pid] = {name, text:''}; d.projs[id].pids = (d.projs[id].pids || []).concat(pid); });
-    setPq('');
+    setPq(''); setAddPO(false);
   };
   const fd = s => s ? s.split('-').reverse().join('/') : '';
   const allM = Object.keys(data.meetings || {}).map(x => ({id:x, ...data.meetings[x]}));
   const mts = allM.filter(m => m.pj === id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const nm = pplNorm(mq.trim());
   const msugg = nm ? allM.filter(m => m.pj !== id && pplNorm([m.title, m.org, fd(m.date), m.date, m.people, mtLinked(m, data).map(x => x.name).join(' ')].join(' ')).indexOf(nm) >= 0).sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 8) : [];
-  const linkM = mid => { upd(d => { if (d.meetings && d.meetings[mid]) d.meetings[mid].pj = id; }); setMq(''); };
+  const linkM = mid => { upd(d => { if (d.meetings && d.meetings[mid]) d.meetings[mid].pj = id; }); setMq(''); setAddMO(false); };
   const unlinkM = mid => upd(d => { if (d.meetings && d.meetings[mid]) d.meetings[mid].pj = ''; });
   const chip = {display:'inline-flex', alignItems:'center', gap:4, background:'var(--brand-soft)', color:'var(--brand)', borderRadius:12, padding:'2px 8px', fontSize:12, marginRight:6, marginBottom:4};
   const addCat = () => { const n = (prompt('Nueva categoría:') || '').trim().toUpperCase(); if (!n) return; upd(d => { d.projCats = (d.projCats && d.projCats.length ? d.projCats : PROJ_CATS.slice()); if (d.projCats.indexOf(n) < 0) d.projCats.push(n); d.projs[id].cat = n; }); };
   const startEdit = () => { draft.current = p.text || ''; setEditing(true); if (!open.notes) tog('notes'); };
   const sb = {fontSize:12, padding:'3px 10px'};
   return (
-    <div style={{...S.card, padding:0, marginBottom:10, overflow:'hidden', borderLeft:'3px solid var(--brand)'}}>
+    <div style={{...S.card, padding:0, marginBottom:10, overflow:'hidden'}}>
       {blk('ficha', 'Ficha', null, (
         <Btn v="sec" onClick={() => { if (confirm('¿Borrar el proyecto "' + (p.name || '') + '"? Las reuniones y personas no se borran.')) upd(d => { delete d.projs[id]; Object.keys(d.meetings || {}).forEach(m => { if (d.meetings[m].pj === id) d.meetings[m].pj = ''; }); }); }} style={sb}>Borrar</Btn>
       ), (
@@ -5182,14 +5184,14 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
           <label style={{display:'flex', gap:6, alignItems:'center', fontSize:13, cursor:'pointer', paddingBottom:8}}><input type="checkbox" checked={p.active !== false} onChange={e => setP('active', e.target.checked)}/> Activo</label>
         </div>
       ))}
-      {blk('people', 'People', pids.length, null, (
+      {blk('people', 'People', pids.length, <Btn v="sec" onClick={() => { if (!open.people) tog('people'); setAddPO(o => !o); setPq(''); }} style={sb}>+ Persona</Btn>, (
         <div style={{position:'relative'}}>
           <div style={{marginBottom:4}}>
             {pids.map(x => <span key={x} style={chip}><span style={{cursor:'pointer'}} onClick={() => goPerson(x)}>{data.people[x].name}</span><span onClick={() => setP('pids', pids.filter(y => y !== x))} style={{cursor:'pointer', color:'var(--muted)', fontSize:14, lineHeight:1}}>×</span></span>)}
             {!pids.length && <span style={{fontSize:12, color:'var(--muted-soft)'}}>Nadie todavía.</span>}
           </div>
-          <input value={pq} onChange={e => setPq(e.target.value)} placeholder="Añadir persona: escribe un nombre…" style={S.inp}/>
-          {(sugg.length > 0 || (np && !exact)) && (
+          {addPO && <input autoFocus value={pq} onChange={e => setPq(e.target.value)} placeholder="Busca una persona o escribe un nombre nuevo…" style={S.inp}/>}
+          {addPO && (sugg.length > 0 || (np && !exact)) && (
             <div style={{border:'1px solid var(--border)', borderRadius:8, background:'var(--surface)', marginTop:4, overflow:'hidden'}}>
               {sugg.map(x => <div key={x.id} onClick={() => addP(x.id)} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', borderBottom:'1px solid var(--surface-alt)'}}>{x.name}</div>)}
               {np && !exact && <div onClick={createP} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', color:'var(--brand)'}}>+ Crear "{pq.trim()}" en People</div>}
@@ -5197,7 +5199,7 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
           )}
         </div>
       ))}
-      {blk('meetings', 'Meetings', mts.length, <Btn v="sec" onClick={() => { if (!open.meetings) tog('meetings'); newMeeting(id); }} style={sb}>+ Reunión</Btn>, (
+      {blk('meetings', 'Meetings', mts.length, <Btn v="sec" onClick={() => { if (!open.meetings) tog('meetings'); setAddMO(o => !o); setMq(''); }} style={sb}>+ Reunión</Btn>, (
         <div>
           {mts.map(m => (
             <div key={m.id} style={{display:'flex', gap:10, padding:'6px 0', borderBottom:'1px solid var(--surface-alt)', fontSize:13, alignItems:'center'}}>
@@ -5205,19 +5207,20 @@ function ProjCard({id, p, data, upd, cats, goPerson, goMeeting, newMeeting}) {
                 <span style={{color:'var(--muted)', whiteSpace:'nowrap'}}>{fd(m.date)}</span>
                 <span style={{fontWeight:600}}>{m.org}</span>
                 <span style={{color:'var(--muted)', flex:1, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{m.title}</span>
+                {(() => { const n = mtLinked(m, data).map(x => x.name).concat(mtExtras(m)).join(', '); return n ? <span style={{color:'var(--brand)', fontSize:12, flex:'0 1 40%', minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{n}</span> : null; })()}
               </div>
               <span onClick={() => unlinkM(m.id)} title="Quitar del proyecto" style={{cursor:'pointer', color:'var(--muted)', fontSize:15}}>×</span>
             </div>
           ))}
           {!mts.length && <div style={{fontSize:12, color:'var(--muted-soft)', marginBottom:6}}>Sin reuniones.</div>}
-          <input value={mq} onChange={e => setMq(e.target.value)} placeholder="Vincular reunión existente: busca por asunto, organización, persona o fecha…" style={{...S.inp, marginTop:8}}/>
-          {nm && (
+          {addMO && <input autoFocus value={mq} onChange={e => setMq(e.target.value)} placeholder="Busca una reunión (asunto, organización, persona, fecha)…" style={{...S.inp, marginTop:8}}/>}
+          {addMO && (
             <div style={{border:'1px solid var(--border)', borderRadius:8, background:'var(--surface)', marginTop:4, overflow:'hidden'}}>
               {msugg.map(m => <div key={m.id} onClick={() => linkM(m.id)} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', borderBottom:'1px solid var(--surface-alt)'}}>
                 <span style={{color:'var(--muted)'}}>{fd(m.date)}</span> · <b>{m.org}</b> {m.title}
                 {m.pj && data.projs && data.projs[m.pj] && <span style={{color:'var(--brand)', fontSize:12}}> (ahora en: {data.projs[m.pj].name || 'otro proyecto'})</span>}
               </div>)}
-              {!msugg.length && <div style={{padding:'7px 10px', fontSize:12, color:'var(--muted-soft)'}}>Sin resultados.</div>}
+              <div onClick={() => { setAddMO(false); setMq(''); newMeeting(id); }} style={{padding:'7px 10px', fontSize:13, cursor:'pointer', color:'var(--brand)'}}>+ Crear reunión nueva</div>
             </div>
           )}
         </div>
@@ -5257,7 +5260,7 @@ function ProjectsTab({data, upd, goPerson, goMeeting}) {
         <span style={{fontSize:14, fontWeight:600, color:'var(--text)', flex:1, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{p.name || '(sin nombre)'}</span>
         <span style={{color:'var(--muted)', fontSize:12}}>{sel === p.id ? '▾' : '▸'}</span>
       </div>
-      {sel === p.id && <div style={{padding:'8px 0 4px'}}><ProjCard id={p.id} p={p} data={data} upd={upd} cats={cats} goPerson={goPerson} goMeeting={goMeeting} newMeeting={pid => setMedit({id:null, date: todayStr(), org:'', people:'', pids:[], title:'', summary:'', next:'', pj: pid})}/></div>}
+      {sel === p.id && <div style={{padding:'8px 0 4px'}}><ProjCard id={p.id} p={p} data={data} upd={upd} cats={cats} goPerson={goPerson} goMeeting={mid => setMedit({id:null, date:'', org:'', people:'', pids:[], title:'', summary:'', next:'', pj:'', ...data.meetings[mid], id: mid})} newMeeting={pid => setMedit({id:null, date: todayStr(), org:'', people:'', pids:[], title:'', summary:'', next:'', pj: pid})}/></div>}
     </div>
   );
   const chipB = (v, lab) => <span key={v} onClick={() => setCf(v)} style={{cursor:'pointer', fontSize:12, fontWeight:600, padding:'4px 12px', borderRadius:14, border:'1px solid var(--border)', background: cf === v ? 'var(--brand)' : 'var(--surface)', color: cf === v ? '#fff' : 'var(--text)'}}>{lab}</span>;
@@ -8203,11 +8206,11 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
           </div>
           {open && (
             <div style={{padding:'2px 18px 10px', maxHeight: isMobile ? '55vh' : '50vh', overflowY:'auto'}}>
-              <div style={{display:'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '0.7fr 1fr 1.3fr', gap:'0 10px'}}>
+              <div style={{display:'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '0.7fr 1fr 1fr 1.3fr', gap:'0 10px'}}>
                 {L('Fecha', <input type="date" value={f.date} onChange={e => set('date', e.target.value)} style={S.inp}/>)}
                 {L('Organización', <><input list="mt-orgs" value={f.org} onChange={e => set('org', e.target.value)} style={S.inp}/><datalist id="mt-orgs">{orgs.map(o => <option key={o} value={o}/>)}</datalist></>)}
-                {L('Asunto', <input value={f.title} onChange={e => set('title', e.target.value)} style={S.inp}/>)}
                 {L('Proyecto', <select value={f.pj || ''} onChange={e => set('pj', e.target.value)} style={S.inp}><option value="">—</option>{Object.keys(data.projs || {}).filter(x => data.projs[x].active !== false || x === f.pj).sort((a, b) => (data.projs[a].name || '').localeCompare(data.projs[b].name || '', 'es')).map(x => <option key={x} value={x}>{data.projs[x].name || '(sin nombre)'}</option>)}</select>)}
+                {L('Asunto', <input value={f.title} onChange={e => set('title', e.target.value)} style={S.inp}/>)}
               </div>
               {L('Personas (de People)', (
                 <div style={{position:'relative'}}>
