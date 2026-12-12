@@ -2592,8 +2592,8 @@ function SetupGate({onReady}) {
             <Fld label="Anon Key (publishable)" value={anonKey} onChange={setAnonKey}
               placeholder="eyJhbGciOiJIUzI1Ni..."/>
             <div style={{fontSize:11, color:'var(--muted)', marginBottom:16, lineHeight:1.5}}>
-              Encuéntralos en supabase.com → tu proyecto → Settings → API.
-              Los valores se guardan en el navegador, no se envían a ningún lado.
+              Find them at supabase.com → your project → Settings → API.
+              The values are stored in the browser and are not sent anywhere.
             </div>
             {err && (
               <div style={{background:'var(--err-bg)', color:'var(--err-fg)', fontSize:11,
@@ -2966,7 +2966,7 @@ function BackupManager({dRef, cryptoKey, open, onClose, onRestore}) {
     <>
       {supported && !open && !dir && !hideOff && bar(<><span>Backups are not enabled.</span><Btn onClick={() => window.dispatchEvent(new Event('eos-open-backups'))} style={{fontSize:12, padding:'4px 10px'}}>Enable</Btn></>)}
       {supported && !open && dir && perm === 'prompt' && bar(<><span>Re-enable backups (1 click).</span><Btn onClick={reactivate} style={{fontSize:12, padding:'4px 10px'}}>Re-enable</Btn></>)}
-      {old && !open && bar(<span style={{color:'var(--err-line)', fontWeight:600}}>La última copia de seguridad tiene {Math.floor(days)} días.</span>)}
+      {old && !open && bar(<span style={{color:'var(--err-line)', fontWeight:600}}>The last backup is {Math.floor(days)} days old.</span>)}
       {open && (
         <div onClick={onClose} style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.45)', zIndex:1100, display:'flex', alignItems:'center', justifyContent:'center', padding: isMobile ? 0 : 16, overflow:'hidden'}}>
           <div onClick={e => e.stopPropagation()} style={{background:'var(--surface)', borderRadius: isMobile ? 0 : 'var(--r-md)', width:'100%', maxWidth:680, height: isMobile ? '100%' : 'auto', maxHeight: isMobile ? '100%' : '90vh', display:'flex', flexDirection:'column', overflow:'hidden'}}>
@@ -5784,7 +5784,7 @@ function HockeyMatches({data, upd, client}) {
           ))}
           {preview.unmatched > 0 && (
             <div style={{fontSize:11, color:'var(--muted-soft)', marginTop:6}}>
-              {preview.unmatched} partido{preview.unmatched === 1 ? '' : 's'} tuyo{preview.unmatched === 1 ? '' : 's'} sin equivalente en la web (no se tocan).
+              {preview.unmatched} of your match{preview.unmatched === 1 ? '' : 'es'} with no equivalent on the web (left untouched).
             </div>
           )}
           <div style={{display:'flex', gap:7, marginTop:10}}>
@@ -7186,7 +7186,7 @@ function BooksTab({data, upd, go}) {
     const have = {}; all.forEach(b => { have[pplNorm(b.title) + '|' + pplNorm(b.author) + '|' + b.read] = 1; });
     const fresh = preview.filter(b => !have[pplNorm(b.title) + '|' + pplNorm(b.author) + '|' + b.read]);
     upd(d => { d.books = d.books || {}; fresh.forEach(b => { d.books[uid() + uid()] = b; }); });
-    alert(fresh.length + ' books added' + (preview.length - fresh.length ? ' (' + (preview.length - fresh.length) + ' ya existían)' : ''));
+    alert(fresh.length + ' books added' + (preview.length - fresh.length ? ' (' + (preview.length - fresh.length) + ' already existed)' : ''));
     setImp(null);
   };
   const findCovers = async () => {
@@ -7448,7 +7448,7 @@ function RestTab({data, upd, go}) {
     const have = {}; all.forEach(r => { have[pplNorm(r.name) + '|' + pplNorm(r.zone || '')] = 1; });
     const fresh = preview.filter(r => !have[pplNorm(r.name) + '|' + pplNorm(r.zone || '')]);
     upd(d => { d.rests = d.rests || {}; fresh.forEach(r => { d.rests[uid() + uid()] = r; }); });
-    alert(fresh.length + ' restaurants added' + (preview.length - fresh.length ? ' (' + (preview.length - fresh.length) + ' ya existían)' : ''));
+    alert(fresh.length + ' restaurants added' + (preview.length - fresh.length ? ' (' + (preview.length - fresh.length) + ' already existed)' : ''));
     setImp(null);
   };
   useEffect(() => { if (go && go.id && data.rests && data.rests[go.id]) setEdit({id:null, name:'', zone:'', status:'T', cuisine:'', score:0, price:0, url:'', addr:'', closed:'', tags:'', notes:'', stops:'', ...data.rests[go.id], id: go.id}); }, [go]);
@@ -8213,7 +8213,7 @@ function MeetingModal({item, orgs, data, upd, onClose}) {
         </div>
         <div style={{borderBottom:'1px solid var(--border)'}}>
           <div onClick={() => setOpen(o => !o)} style={{padding:'9px 18px', cursor:'pointer', fontSize:12, fontWeight:700, color:'var(--muted)', textTransform:'uppercase', letterSpacing:0.5, userSelect:'none'}}>
-            {open ? '▾' : '▸'} Datos de la reunión
+            {open ? '▾' : '▸'} Meeting details
           </div>
           {open && (
             <div style={{padding:'2px 18px 10px', maxHeight: isMobile ? '55vh' : '50vh', overflowY:'auto'}}>
@@ -8427,7 +8427,7 @@ function TripBlock({y, trip, upd, openInit}) {
       </div>
       {open && (
         <div style={{padding:'4px 16px 14px', borderTop:'1px solid var(--surface-alt)'}}>
-          {editing && <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Título" style={{...S.inp, fontWeight:600, margin:'10px 0'}}/>}
+          {editing && <input value={title} onChange={e => setTitle(e.target.value)} placeholder="Title" style={{...S.inp, fontWeight:600, margin:'10px 0'}}/>}
           {editing
             ? <RichEditor key="e" initial={html} onChange={setHtml} minHeight={300}/>
             : <div className="rich" style={{fontSize:15, lineHeight:1.6, color:'var(--text)', wordBreak:'break-word', paddingTop:8}} dangerouslySetInnerHTML={{__html: trip.html ? rtClean(trip.html) : '<p style="color:var(--muted)">No content yet.</p>'}}/>}
@@ -8537,7 +8537,7 @@ function LifeYearsTab({data, upd, go}) {
   return (
     <div>
       <PageTitle icon="lifeyears" right={<>
-        <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{years.length} años</span>
+        <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{years.length} years</span>
         <ExportBtn file="Years" title="Years" disabled={!years.length} get={() => years.map(y => {
           const r = ys[y] || {};
           const parts = [];
