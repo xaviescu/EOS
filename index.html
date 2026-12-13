@@ -9845,10 +9845,8 @@ function L10Projects({data, upd, qKey, weekNum, idsIssues, editMode}) {
     <div>
       {list.map(p => (
         <div key={p.id} style={{display:'flex', gap:10, alignItems:'flex-start', padding:'6px 0', fontSize:13, borderBottom:'1px solid var(--surface-alt)'}}>
-          <div style={{flex:'0 0 30%', minWidth:0}}>
-            <span style={{fontWeight:700, color:'var(--text)'}}>{p.name || '(no name)'}</span>
-            <span style={{color:'var(--muted)', marginLeft:8, fontSize:11}}>{p.cat}</span>
-          </div>
+          <span style={{fontSize:11, fontWeight:700, background:'var(--surface-alt)', borderRadius:10, padding:'2px 0', color:'var(--muted)', width:72, flex:'0 0 72px', textAlign:'center', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', marginTop:1}}>{p.cat || '—'}</span>
+          <span title={p.name || ''} style={{fontWeight:700, color:'var(--text)', flex:'0 0 200px', width:200, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap', lineHeight:1.5}}>{p.name || '(no name)'}</span>
           {showEdit ? (
             <textarea value={p.next || ''} onChange={e => setNext(p.id, e.target.value)}
               placeholder="Next actions…" rows={1}
