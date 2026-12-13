@@ -5259,13 +5259,13 @@ function ProjectsTab({data, upd, goPerson, goMeeting}) {
     <div key={p.id}>
       <div onClick={() => setSel(p.id)} style={{display:'flex', gap:10, alignItems:'center', padding:'7px 12px', cursor:'pointer', borderBottom:'1px solid var(--surface-alt)', background: sel === p.id ? 'var(--brand-soft)' : 'transparent'}}>
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap', minWidth:78}}>{fd(p.created)}</span>
-        <span style={{fontSize:11, fontWeight:700, background:'var(--surface-alt)', borderRadius:10, padding:'2px 9px', color:'var(--muted)', minWidth:50, textAlign:'center'}}>{p.cat || '—'}</span>
-        <span style={{fontSize:14, fontWeight:600, color:'var(--text)', flex:'0 1 32%', minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{p.name || '(no name)'}</span>
+        <span style={{fontSize:11, fontWeight:700, background:'var(--surface-alt)', borderRadius:10, padding:'2px 0', color:'var(--muted)', width:72, flex:'0 0 72px', textAlign:'center', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{p.cat || '—'}</span>
+        <span title={p.name || ''} style={{fontSize:14, fontWeight:600, color:'var(--text)', flex:'0 0 200px', width:200, minWidth:0, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{p.name || '(no name)'}</span>
         <textarea value={p.next || ''} onClick={e => e.stopPropagation()}
           onChange={e => { const v = e.target.value; upd(d => { if (d.projs && d.projs[p.id]) d.projs[p.id].next = v; }); }}
           placeholder="Next actions…" rows={1}
           ref={el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }}
-          style={{flex:1, minWidth:0, border:'none', outline:'none', fontSize:13, padding:'2px 0', background:'transparent', resize:'none', overflow:'hidden', color:'var(--text)', fontFamily:'inherit', lineHeight:1.4, borderBottom:'1px dashed var(--border)'}}/>
+          style={{flex:1, minWidth:0, border:'none', outline:'none', fontSize:13, padding:'2px 0', background:'transparent', resize:'none', overflow:'hidden', color:'var(--text)', fontFamily:'inherit', lineHeight:1.4}}/>
         <span style={{color:'var(--muted)', fontSize:12}}>{sel === p.id ? '▾' : '▸'}</span>
       </div>
       {sel === p.id && <div style={{padding:'10px 12px 14px', background:'var(--surface-alt)', borderBottom:'1px solid var(--border)'}}><ProjCard id={p.id} p={p} data={data} upd={upd} cats={cats} goPerson={goPerson} goMeeting={mid => setMedit({id:null, date:'', org:'', people:'', pids:[], title:'', summary:'', next:'', pj:'', ...data.meetings[mid], id: mid})} newMeeting={pid => setMedit({id:null, date: todayStr(), org:'', people:'', pids:[], title:'', summary:'', next:'', pj: pid})}/></div>}
@@ -9853,7 +9853,7 @@ function L10Projects({data, upd, qKey, weekNum, idsIssues, editMode}) {
             <textarea value={p.next || ''} onChange={e => setNext(p.id, e.target.value)}
               placeholder="Next actions…" rows={1}
               ref={el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }}
-              style={{flex:1, minWidth:0, border:'none', outline:'none', fontSize:13, padding:'0', background:'transparent', resize:'none', overflow:'hidden', color:'var(--text)', fontFamily:'inherit', lineHeight:1.5, borderBottom:'1px dashed var(--border)'}}/>
+              style={{flex:1, minWidth:0, border:'none', outline:'none', fontSize:13, padding:'0', background:'transparent', resize:'none', overflow:'hidden', color:'var(--text)', fontFamily:'inherit', lineHeight:1.5}}/>
           ) : (
             <div style={{flex:1, minWidth:0, whiteSpace:'pre-wrap', lineHeight:1.5, color: p.next ? 'var(--text)' : 'var(--muted-soft)', fontStyle: p.next ? 'normal' : 'italic'}}>{p.next || 'No next actions.'}</div>
           )}
