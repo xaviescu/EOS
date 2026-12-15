@@ -7988,6 +7988,17 @@ function DrinksTab({data, upd, go}) {
         });
       });
     }
+    if (!(data.seedDone || {}).drinks202612l && data.drinks) {
+      upd(d => {
+        if ((d.seedDone || {}).drinks202612l) return;
+        d.seedDone = d.seedDone || {}; d.seedDone.drinks202612l = 1; d.drinks = d.drinks || {};
+        [
+          {"name": "Raimat Abadía", "cat": "Vino", "style": "Tinto Crianza", "maker": "Raimat", "origin": "Costers del Segre", "year": "2025", "abv": 0,
+           "grapes": "Cabernet Sauvignon, Tempranillo", "price": 8, "score": 0, "status": "T", "where": "", "pairing": "Carnes rojas y blancas, embutidos, quesos", "rebuy": "",
+           "photo": "https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/29/00118739000026____7__1200x1200.jpg", "url": "https://www.hipercor.es/supermarket/0110118739000026-raimat-abadia-organic-crianza-red-wine-do-costers-del-segre-bottle-75-cl", "notes": "Ecológico, unos meses en barrica de roble francés. Precio de Hipercor (8,25 €); grado de la añada 2025 por confirmar."}
+        ].forEach(r => { if (!Object.keys(d.drinks).some(id => pplNorm(d.drinks[id].name || '') === pplNorm(r.name) && String(d.drinks[id].year || '') === r.year)) d.drinks[uid() + uid()] = r; });
+      });
+    }
     const PHF = r => { const n = pplNorm(r.name || ''); return n.indexOf('aguila') >= 0 && n.indexOf('sin filtrar') >= 0 ? 'https://cdn.grupoelcorteingles.es/SGFM/dctm/MEDIA03/202509/19/00118602203228____19__1200x1200.jpg'
       : n.indexOf('vega sicilia') >= 0 && n.indexOf('unico') >= 0 && n.indexOf('reserva especial') < 0 ? 'https://cdn.vinissimus.com/img/unsafe/p500x/plain/local:///prfmtgrande/vi/vsuni16_anv800.png' : ''; };
     const nph = Object.keys(data.drinks || {}).filter(id => !data.drinks[id].photo && PHF(data.drinks[id]));
