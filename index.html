@@ -936,7 +936,8 @@ function mergeApply(base, mine, theirs) {
     Object.keys(mine).forEach(k => { keys[k] = 1; });
     Object.keys(keys).forEach(k => {
       if (!(k in mine)) { delete out[k]; return; }
-      out[k] = mergeApply(b[k], mine[k], theirs[k]);
+      const v = mergeApply(b[k], mine[k], theirs[k]);
+      if (v === undefined) delete out[k]; else out[k] = v;   // sin cambio mío y borrado por ellos: queda borrado
     });
     return out;
   }
@@ -2546,6 +2547,28 @@ function SetupGate({onReady}) {
   const [pin, setPin] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const [oldPin, setOldPin] = useState('');
+  const lockedRef = useRef(null);
+
+  // Recuperar cambios sin guardar que quedaron cifrados con el PIN anterior.
+  const recoverOld = async () => {
+    setErr('');
+    const L = lockedRef.current; if (!L) { setStep('pin'); return; }
+    if (!oldPin || oldPin.length < 4) { setErr('Minimum 4 characters.'); return; }
+    setBusy(true);
+    const p = await loadPending(await deriveKey(oldPin));
+    if (!p) { setErr('That is not the previous PIN.'); setBusy(false); return; }
+    const state = normalizeData(mergeApply(p.base, p.mine, L.remote));
+    onReady({client: L.client, key: L.key, state, server: L.server, serverIv: L.serverIv, restoredPending: p.at});
+  };
+  const skipOld = async discard => {
+    const L = lockedRef.current; if (!L) { setStep('pin'); return; }
+    if (discard) {
+      if (!confirm('Discard the unsaved changes kept on this device? This cannot be undone.')) return;
+      await clearPending();
+    }
+    onReady({client: L.client, key: L.key, state: L.server, server: L.server, serverIv: L.serverIv, restoredPending: null});
+  };
 
   // Si ya hay configuración, se mira si este dispositivo tiene sesión iniciada: sin sesión se pide iniciarla, nunca un PIN nuevo.
   useEffect(() => {
@@ -2597,6 +2620,12 @@ function SetupGate({onReady}) {
       const server = normalizeData(remote);
       // Cambios que quedaron sin guardar en este dispositivo: se fusionan con lo del servidor y se guardarán al entrar.
       const p = await loadPending(key);
+      if (!p && (await bkIdbGet(PENDING_KEY).catch(() => null))) {
+        // Hay cambios sin guardar en este dispositivo cifrados con OTRO PIN (el anterior): se ofrece recuperarlos.
+        lockedRef.current = {client, key, remote, server, serverIv: data.iv};
+        setPin(''); setOldPin(''); setStep('oldpin'); setBusy(false);
+        return;
+      }
       const state = p ? normalizeData(mergeApply(p.base, p.mine, remote)) : server;
       const hasPending = !!p && JSON.stringify(state) !== JSON.stringify(server);
       if (p && !hasPending) await clearPending();   // ya estaba todo en el servidor
@@ -2630,7 +2659,7 @@ function SetupGate({onReady}) {
                        letterSpacing:0.5, marginBottom:14}}>XE</div>
           <div style={{fontSize:18, fontWeight:600, color:'var(--text)', letterSpacing:-0.2}}>EOS XE</div>
           <div style={{fontSize:13, color:'var(--muted)', marginTop:4}}>
-            {step === 'config' ? 'Configure your Supabase' : step === 'login' ? 'Sign in to your account' : step === 'checking' ? 'Checking your session…' : 'Unlock your dashboard'}
+            {step === 'config' ? 'Configure your Supabase' : step === 'login' ? 'Sign in to your account' : step === 'oldpin' ? 'Unsaved changes found' : step === 'checking' ? 'Checking your session…' : 'Unlock your dashboard'}
           </div>
         </div>
 
@@ -2670,6 +2699,30 @@ function SetupGate({onReady}) {
               style={{width:'100%', marginTop:12, background:'none', border:'none',
                       color:'var(--muted-soft)', fontSize:11, cursor:'pointer', padding:6, fontFamily:'inherit'}}>
               Change Supabase config
+            </button>
+          </form>
+        )}
+
+        {step === 'oldpin' && (
+          <form onSubmit={e => { e.preventDefault(); if (!busy) recoverOld(); }}>
+            <div style={{fontSize:12, color:'var(--text)', marginBottom:12, lineHeight:1.5}}>
+              This device has changes that were not saved, encrypted with your <b>previous PIN</b>.
+              Enter the previous PIN to recover them, or continue without them (they stay kept on this device).
+            </div>
+            <Fld label="Previous PIN" value={oldPin} onChange={setOldPin} type="password" placeholder="****" autoFocus={true}/>
+            {err && (
+              <div style={{background:'var(--err-bg)', color:'var(--err-fg)', fontSize:11,
+                           padding:'8px 12px', borderRadius:'var(--r-sm)', marginBottom:12,
+                           borderLeft:'3px solid var(--err-line)'}}>{err}</div>
+            )}
+            <Btn onClick={recoverOld} disabled={busy} style={{width:'100%'}}>{busy ? 'Verifying...' : 'Recover my changes'}</Btn>
+            <button type="button" onClick={() => skipOld(false)}
+              style={{width:'100%', marginTop:12, background:'none', border:'none', color:'var(--muted)', fontSize:12, cursor:'pointer', padding:6, fontFamily:'inherit'}}>
+              Continue without them (keep them on this device)
+            </button>
+            <button type="button" onClick={() => skipOld(true)}
+              style={{width:'100%', marginTop:4, background:'none', border:'none', color:'var(--muted-soft)', fontSize:11, cursor:'pointer', padding:6, fontFamily:'inherit'}}>
+              Discard them
             </button>
           </form>
         )}
@@ -2720,8 +2773,10 @@ function SetupGate({onReady}) {
 // =====================================================================
 function Root() {
   const [bundle, setBundle] = useState(null);
-  if (!bundle) return <SetupGate onReady={setBundle}/>;
-  return <App bundle={bundle} onLogout={() => { setBundle(null); }}/>;
+  const [gen, setGen] = useState(0);
+  if (!bundle) return <SetupGate onReady={b => { setGen(g => g + 1); setBundle(b); }}/>;
+  return <App key={gen} bundle={bundle} onLogout={() => { setBundle(null); }}
+              onRekey={b => { setGen(g => g + 1); setBundle(b); }}/>;
 }
 
 // Global search palette (Cmd+K / Ctrl+K) — busca en Vision, Rocks/Steps, Metrics,
@@ -3126,7 +3181,50 @@ function LoginOverlay({client, onDone}) {
   );
 }
 
-function App({bundle, onLogout}) {
+// PIN cambiado en otro dispositivo (o datos del servidor que no se pueden abrir): se para todo y se pide el PIN.
+function PinChangedOverlay({client, onDone, onLock}) {
+  const [pin, setPin] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setErr('');
+    if (!pin || pin.length < 4) { setErr('Minimum 4 characters.'); return; }
+    setBusy(true);
+    try {
+      const {data, error} = await client.from('eos_data').select('encrypted_data,iv').eq('id', ROW_ID).maybeSingle();
+      if (error) throw new Error('Connection error: ' + error.message);
+      if (!data || !data.encrypted_data) throw new Error('No data visible on the server. Nothing was changed.');
+      const k = await deriveKey(pin);
+      let theirs;
+      try { theirs = await decryptJSON(data.encrypted_data, data.iv, k); }
+      catch (e) { throw new Error('PIN incorrecto.'); }
+      onDone({key: k, theirs, iv: data.iv});
+    } catch (e) { setErr(e.message || String(e)); setBusy(false); }
+  };
+  return (
+    <div style={{position:'fixed', inset:0, background:'rgba(0,0,0,0.55)', zIndex:2000, display:'flex', alignItems:'center', justifyContent:'center', padding:16}}>
+      <form onSubmit={e => { e.preventDefault(); if (!busy) go(); }}
+        style={{background:'var(--surface)', borderRadius:'var(--r-lg)', padding:'26px 24px', maxWidth:400, width:'100%', boxShadow:'var(--elev-3)', border:'1px solid var(--border)'}}>
+        <div style={{fontSize:16, fontWeight:600, color:'var(--text)', marginBottom:6}}>Enter your PIN again</div>
+        <div style={{fontSize:12, color:'var(--muted)', marginBottom:16, lineHeight:1.5}}>
+          The data on the server can't be opened with the PIN used on this device. The PIN may have been changed on another device.
+          Nothing has been saved, and the data on the server has not been touched. Your changes on this device are kept.
+        </div>
+        <Fld label="PIN" value={pin} onChange={setPin} type="password" placeholder="****" autoFocus={true}/>
+        {err && (
+          <div style={{background:'var(--err-bg)', color:'var(--err-fg)', fontSize:11, padding:'8px 12px', borderRadius:'var(--r-sm)', marginBottom:12, borderLeft:'3px solid var(--err-line)'}}>{err}</div>
+        )}
+        <Btn onClick={go} disabled={busy} style={{width:'100%'}}>{busy ? 'Verifying...' : 'Continue'}</Btn>
+        <button type="button" onClick={onLock}
+          style={{width:'100%', marginTop:12, background:'none', border:'none', color:'var(--muted-soft)', fontSize:11, cursor:'pointer', padding:6, fontFamily:'inherit'}}>
+          Lock the app
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function App({bundle, onLogout, onRekey}) {
   const {client, key, state: initial} = bundle;
   const server0 = bundle.server || initial;   // lo que hay en el servidor al entrar (puede diferir de initial si había cambios pendientes)
   const isMobile = useIsMobile();
@@ -3201,6 +3299,11 @@ function App({bundle, onLogout}) {
   // Sesión de usuario: si caduca o se cierra, se pide iniciarla de nuevo sin salir de la app ni perder lo que hay en pantalla.
   const [needLogin, setNeedLogin] = useState(false);
   const [authTick, setAuthTick] = useState(0);
+  // Los datos del servidor no se pueden abrir con este PIN (cambiado en otro dispositivo, o datos dañados):
+  // no se guarda NADA hasta que se escriba el PIN correcto. Nunca se sobrescribe lo del servidor.
+  const [needPin, setNeedPin] = useState(false);
+  const needPinRef = useRef(false);
+  const stopForPin = () => { needPinRef.current = true; setNeedPin(true); };
   const [pendingNote, setPendingNote] = useState(bundle.restoredPending ? 'Recovered changes that had not been saved on this device. Saving them now.' : '');
   useEffect(() => { if (!pendingNote) return; const t = setTimeout(() => setPendingNote(''), 8000); return () => clearTimeout(t); }, [pendingNote]);
   // Guarda en este dispositivo lo que aún no está en el servidor (al pedir login o al salir de la app/pestaña).
@@ -3210,7 +3313,7 @@ function App({bundle, onLogout}) {
     await savePending(key, baseRef.current, dRef.current);
     if (lastSavedSerial.current === s) clearPending();   // se guardó en el servidor mientras tanto
   };
-  useEffect(() => { if (needLogin) keepUnsavedLocally(); }, [needLogin]);
+  useEffect(() => { if (needLogin || needPin) keepUnsavedLocally(); }, [needLogin, needPin]);
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden') keepUnsavedLocally(); };
     document.addEventListener('visibilitychange', onHide);
@@ -3238,6 +3341,7 @@ function App({bundle, onLogout}) {
     saveTimer.current = setTimeout(async () => {
       const keepLocal = () => savePending(key, baseRef.current, d);
       try {
+        if (needPinRef.current) { await keepLocal(); setSyncStatus('error'); return; }
         // Sin sesión no se intenta guardar: se conservan los cambios en este dispositivo y se pide iniciar sesión.
         if (!(await hasSession(client))) {
           await keepLocal();
@@ -3261,7 +3365,10 @@ function App({bundle, onLogout}) {
               const theirs = await decryptJSON(srv.encrypted_data, srv.iv, key);
               if (JSON.stringify(theirs) !== lastSavedSerial.current) { toSave = mergeApply(baseRef.current, d, theirs); merged = true; }
               expected = srv.iv;
-            } catch (e) { console.warn('Merge check failed', e); overwrite = true; }
+            } catch (e) {
+              console.warn('Merge check failed', e);
+              throw Object.assign(new Error('The data on the server cannot be opened with this PIN. Nothing was saved.'), {pinMismatch: true});
+            }
           }
           const enc = await encryptJSON(toSave, key);
           iv = enc.iv;
@@ -3291,6 +3398,7 @@ function App({bundle, onLogout}) {
       } catch (e) {
         console.error('Save failed', e);
         await keepLocal();
+        if (e && e.pinMismatch) stopForPin();
         if (isAuthError(e)) setNeedLogin(true);
         const msg = (e && (e.message || e.error_description || e.details || e.hint))
           || (typeof e === 'string' ? e : JSON.stringify(e));
@@ -3309,13 +3417,16 @@ function App({bundle, onLogout}) {
       if (busy || document.visibilityState !== 'visible') return;
       busy = true;
       try {
+        if (needPinRef.current) return;
         if (!(await hasSession(client))) { setNeedLogin(true); return; }
         // 'iv,updated_at' (y no solo 'iv') permite ver en los registros de Supabase qué dispositivos usan ya esta versión.
         const {data: head} = await client.from('eos_data').select('iv,updated_at').eq('id', ROW_ID).maybeSingle();
         if (!head || head.iv === lastIvRef.current) return;
         const {data: row} = await client.from('eos_data').select('encrypted_data,iv').eq('id', ROW_ID).maybeSingle();
         if (!row || !row.encrypted_data) return;
-        const remote = await decryptJSON(row.encrypted_data, row.iv, key);
+        let remote;
+        try { remote = await decryptJSON(row.encrypted_data, row.iv, key); }
+        catch (e) { console.warn('Pull: cannot decrypt server data with this PIN', e); stopForPin(); return; }
         lastIvRef.current = row.iv;
         const serial = JSON.stringify(remote);
         if (serial === lastSavedSerial.current) return;
@@ -3696,6 +3807,14 @@ function App({bundle, onLogout}) {
         </div>
         </YearCtx.Provider>
       </main>
+      {needPin && !needLogin && <PinChangedOverlay client={client} onLock={onLogout}
+        onDone={({key: newKey, theirs, iv}) => {
+          // Se queda con lo que hay en pantalla: se fusiona con lo del servidor y se guarda con el PIN correcto.
+          const cur = dRef.current;
+          const dirty = JSON.stringify(cur) !== lastSavedSerial.current;
+          const state = dirty ? normalizeData(mergeApply(baseRef.current, cur, theirs)) : normalizeData(theirs);
+          onRekey({client, key: newKey, state, server: normalizeData(theirs), serverIv: iv, restoredPending: dirty ? new Date().toISOString() : null});
+        }}/>}
       {needLogin && <LoginOverlay client={client} onDone={() => { setNeedLogin(false); setLastSyncError(''); setAuthTick(t => t + 1); }}/>}
       {pendingNote && !needLogin && (
         <div style={{position:'fixed', bottom:16, left:'50%', transform:'translateX(-50%)', zIndex:900, background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, boxShadow:'var(--elev-3)', padding:'8px 14px', fontSize:12, color:'var(--text)'}}>{pendingNote}</div>
