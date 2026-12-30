@@ -508,6 +508,73 @@ const prevWeekRecord = (data, wn) => {
   });
   return rec;
 };
+// Formato nuevo de L10 / Q Review (bloques numerados, Segue, Focus) desde la semana 1 / Q1 de 2027.
+const NEW_FMT_YEAR = 2027;
+const isNewFmt = qKey => parseInt(qKey) >= NEW_FMT_YEAR;
+const nextQKey = qKey => {
+  const y = parseInt(qKey), n = parseInt(qKey.split('-Q')[1]);
+  return n < 4 ? y + '-Q' + (n + 1) : (y + 1) + '-Q1';
+};
+const prevQKey = qKey => {
+  const y = parseInt(qKey), n = parseInt(qKey.split('-Q')[1]);
+  return n > 1 ? y + '-Q' + (n - 1) : (y - 1) + '-Q4';
+};
+// Campos de Conclude por tipo de review. En el L10, Improvements guarda en 'toImprove' y Focus Next Week en
+// 'improvements' (la clave de siempre), para no perder lo escrito y que el Focus siga pasando a la semana siguiente.
+const PRIOR_PH = 'Review planner / assess priorities. Happy with how you spent time? If not, steps?';
+const concludeFields = (per, keys) => [
+  {k:'headlines', label:'Headlines', ph:'What stands out this ' + per + '?'},
+  {k:'lessons', label:'Lessons', ph:'What were the 3 biggest lessons you learned this ' + per + '?'},
+  {k:'priorities', label:'Priorities', ph:PRIOR_PH},
+  {k:'gratitude', label:'Gratitude', ph:'What or who are you especially grateful for this ' + per + '?'},
+  {k:keys.improve, label:'Improvements', ph:'3 things to improve next ' + per + '. What concrete actions can you take?'},
+  {k:keys.next, label:'Focus Next ' + per[0].toUpperCase() + per.slice(1), ph:'3 things to focus on next ' + per + '. What concrete actions can you take?'}
+];
+const L10_FIELDS = concludeFields('week', {improve:'toImprove', next:'improvements'});
+const Q_FIELDS = concludeFields('quarter', {improve:'improvements', next:'focusNext'});
+const Y_FIELDS = concludeFields('year', {improve:'improvements', next:'focusNext'});
+// Focus que viene del periodo anterior. El primer periodo con formato nuevo no tiene de dónde heredarlo: se escribe a mano.
+const qFocusThis = (data, qKey) => {
+  const pk = prevQKey(qKey);
+  const rev = (data.quarters && data.quarters[qKey] && data.quarters[qKey].qReview) || {};
+  if (!isNewFmt(pk)) return {manual:true, text: rev.focusThis || ''};
+  return {manual:false, text: ((data.quarters && data.quarters[pk] && data.quarters[pk].qReview) || {}).focusNext || ''};
+};
+const yFocusThis = (data, y) => {
+  const yrs = data.yearReviews || {};
+  if (y <= YEAR_MIN) return {manual:true, text: (yrs[y] || {}).focusThis || ''};
+  return {manual:false, text: (yrs[y - 1] || {}).focusNext || ''};
+};
+// El Year Review se abre en el año que toca revisar: durante el Q1, el anterior.
+const defaultReviewYear = () => {
+  const y = todayYear();
+  const wk = Math.floor((Date.now() - firstMonOf(y).getTime()) / 864e5 / 7) + 1;
+  return Math.min(YEAR_MAX, Math.max(YEAR_MIN, wk <= 13 ? y - 1 : y));
+};
+// Scorecard del año: una fila por métrica con la media semanal de cada trimestre (semanas con datos).
+const yearScorecard = (data, y) => {
+  const rows = [], idx = {};
+  QS.forEach(q => {
+    const sc = (data.quarters && data.quarters[y + '-' + q] && data.quarters[y + '-' + q].scorecard) || [];
+    sc.forEach(m => {
+      const key = (m.metric || '').trim().toLowerCase();
+      if (!(key in idx)) { idx[key] = rows.length; rows.push({metric: m.metric, goal:'', byQ:{}}); }
+      const r = rows[idx[key]];
+      const isScore = metricIsScore(m);
+      r.goal = isScore ? '' : (m.goal || '');
+      const vals = qWeeks(parseInt(q[1])).map(wn => {
+        if (isScore) return weekScoreAvg(m, wn);
+        const any = DAYS.some((_, di) => m.dayData && m.dayData[dayStr(wn, di)]);
+        return any ? weekTickCnt(m, wn) : null;
+      }).filter(v => v != null);
+      if (vals.length) {
+        const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+        r.byQ[q] = isScore ? fmtScore(avg, m) : (Math.round(avg * 10) / 10).toString();
+      }
+    });
+  });
+  return rows;
+};
 const fmtDMY = ds => {
   if (!ds) return '';
   const p = ds.split('-');
@@ -527,8 +594,8 @@ const QS_ORDER = ['Q1','Q2','Q3','Q4'];
 // Very aggressive normalization: strip everything that isn't a letter+number,
 // so "1. SelfM", "1) SelfM", "SelfM ", "self-m" all collapse to "selfm".
 const _nkArea = s => (s || '').toString().toLowerCase().replace(/[^a-z0-9]/g, '');
-const getYearRocksFlat = (data) => {
-  const yr = (data.yearRocks && data.yearRocks[String(YEAR)]) || {};
+const getYearRocksFlat = (data, y) => {
+  const yr = (data.yearRocks && data.yearRocks[String(y || YEAR)]) || {};
   const areasList = (data.vision && data.vision.areasList) || [];
   const flat = [];
   const seen = {}; // normalized label -> canonical {k, label}
@@ -563,7 +630,7 @@ const getQuarterRocks = (data, qKey) => {
   const qN = qKey.split('-')[1];
   const qData = (data.quarters && data.quarters[qKey]) || {};
   const rs = qData.rockStatus || {};
-  return getYearRocksFlat(data)
+  return getYearRocksFlat(data, parseInt(qKey))
     .filter(x => x.rock.quarters && x.rock.quarters[qN])
     .map(x => ({
       id: x.rock.id,
@@ -665,7 +732,8 @@ const INIT = {
   rests: {},
   drinks: {},
   meetings: {},
-  lifeYears: {}
+  lifeYears: {},
+  yearReviews: {}
 };
 
 const ensureQ = (d, qk) => {
@@ -1603,11 +1671,15 @@ function copyYearStructure(d, from, to, what) {
     if (!tgt.areas) tgt.areas = {};
     const emptyJ = JSON.stringify(emptyArea());
     Object.keys(src.areas || {}).forEach(k => {
-      if (tgt.areas[k] && JSON.stringify(tgt.areas[k]) !== emptyJ) return;
+      const had = tgt.areas[k] && JSON.stringify(tgt.areas[k]) !== emptyJ ? tgt.areas[k] : null;
+      if (had && !had.fromReview) return;
       const c = JSON.parse(JSON.stringify(src.areas[k]));
       ['ltGoals', 'threeYearGoals', 'oneYearGoals'].forEach(f => {
         if (Array.isArray(c[f])) c[f] = c[f].map(g => ({...g, id: uid(), done: false}));
       });
+      if (had) {   // solo tenía objetivos traídos del Year Review: se conservan y se rellena lo vacío
+        Object.keys(had).forEach(f => { const v = had[f]; if (f !== 'fromReview' && (Array.isArray(v) ? v.length : v)) c[f] = v; });
+      }
       tgt.areas[k] = c;
     });
     return;
@@ -1721,6 +1793,8 @@ function Icon({name, size}) {
     // L10 — users
     l10_main: <g><circle cx="9" cy="8" r="3"/><path d="M2 20c0-3 3-5 7-5s7 2 7 5"/><circle cx="17" cy="7" r="2"/><path d="M22 19c0-2-1.5-3.5-4-4"/></g>,
     // Q Review — trofeo / award
+    // Year Review — bandera
+    yreview_main: <g><path d="M5 21V4"/><path d="M5 4h13l-3 4.5L18 13H5"/></g>,
     qreview_main: <g><path d="M8 3h8v5a4 4 0 01-8 0V3z"/><path d="M8 5H5v2a3 3 0 003 3M16 5h3v2a3 3 0 01-3 3"/><path d="M10 15h4v2h-4z"/><path d="M8 21h8"/><path d="M12 17v4"/></g>,
   };
   return (
@@ -2380,11 +2454,11 @@ function StdWeekCalendar({data, upd, fieldKey, copyTag, addTick}) {
 // =====================================================================
 // Gantt
 // =====================================================================
-function GanttChart({rocks, wr, qw, upd, qKey, highlightWn, rightGutterWidth, renderRockGutter}) {
+function GanttChart({rocks, wr, qw, upd, qKey, highlightWn, rightGutterWidth, renderRockGutter, readOnly}) {
   const isMobile = useIsMobile();
   const fw = qw[0];
   const toggle = (rid, sid, wn) => {
-    if (!upd || !qKey) return;
+    if (readOnly || !upd || !qKey) return;
     upd(d => {
       ensureQ(d, qKey);
       const arr = d.quarters[qKey].weeklyRocks[rid] || [];
@@ -2482,7 +2556,7 @@ function GanttChart({rocks, wr, qw, upd, qKey, highlightWn, rightGutterWidth, re
                 const doneOnTime = latestLateClick == null && stepDone(step);
                 const missedLimit = latestLateClick != null
                   ? (latestLateClick - 1)
-                  : (doneOnTime ? ew : curWnNow);
+                  : (doneOnTime || readOnly ? ew : curWnNow);
                 return (
                   <tr key={'s' + step.id} style={{borderTop:'1px solid var(--border)'}}>
                     <td style={{padding: '6px ' + labelPadX + 'px 6px ' + stepIndent + 'px', fontSize: isMobile ? 10 : 12, color:'var(--text-2)',
@@ -2495,7 +2569,7 @@ function GanttChart({rocks, wr, qw, upd, qKey, highlightWn, rightGutterWidth, re
                       const isCur = highlightWn && wn === highlightWn;
                       const isLateMarker = cellClicked && wn > ew;                     // clicked late
                       const isMissedWeek = wn > ew && wn <= missedLimit && !cellClicked; // past-due empty
-                      const clickable = inR || isMissedWeek || isLateMarker;
+                      const clickable = !readOnly && (inR || isMissedWeek || isLateMarker);
                       // Missed = transparent bar with dashed orange border.
                       // Done late = solid orange fill.
                       const barBg = isLateMarker
@@ -2817,6 +2891,10 @@ function SearchPalette({data, onClose, onNavigate}) {
         if (wData.conclusionNotes) out.push({type:'W Notes', text: wData.conclusionNotes, ctx: qLbl + ' · W' + wn, tab:'l10_main'});
       });
     });
+    Object.entries(data.yearReviews || {}).forEach(([y, r]) => {
+      Object.keys(r || {}).forEach(k => { if (typeof r[k] === 'string' && r[k]) out.push({type:'Year Review', text: r[k], ctx: y, tab:'yreview_main', year: parseInt(y)}); });
+      (r.objectives || []).forEach(o => { if (o.title) out.push({type:'Objective', text: o.title, ctx: 'Year Review ' + y, tab:'yreview_main', year: parseInt(y)}); });
+    });
     (data.todos || []).forEach(t => out.push({type:'To-Do', text: t.task || '(unnamed)', ctx: t.done ? 'Done' : 'In progress', tab:'todos'}));
     (data.processes || []).forEach(p => {
       if (p.name) out.push({type:'Process', text: p.name, ctx:'Processes', tab:'procesos'});
@@ -2956,7 +3034,7 @@ const bkLocal = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2
 const bkSha = async s => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))).map(x => x.toString(16).padStart(2, '0')).join('');
 const bkCounts = o => ({'To-Dos': (o.todos || []).length, Trimestres: Object.keys(o.quarters || {}).length, Procesos: (o.processes || []).length, Proyectos: Object.keys(o.projs || {}).length,
   People: Object.keys(o.people || {}).length, Presents: Object.keys(o.gifts || {}).length, Meetings: Object.keys(o.meetings || {}).length, Books: Object.keys(o.books || {}).length,
-  Drinks: Object.keys(o.drinks || {}).length, Restaurants: Object.keys(o.rests || {}).length, Years: Object.keys(o.lifeYears || {}).length});
+  Drinks: Object.keys(o.drinks || {}).length, Restaurants: Object.keys(o.rests || {}).length, 'Yearly Events': Object.keys(o.lifeYears || {}).length});
 const bkFmtSize = n => n > 1048576 ? (n / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.round(n / 1024) + ' KB';
 async function bkList(dir) {
   const out = [];
@@ -3085,7 +3163,7 @@ function BackupManager({dRef, cryptoKey, open, onClose, onRestore}) {
   const last = files.length ? files.reduce((m, f) => f.modified > m ? f.modified : m, 0) : 0;
   const days = last ? (Date.now() - last) / 86400000 : null;
   const old = supported && dir && perm === 'granted' && files.length > 0 && days > 2;
-  const bar = txt => !hide && <div style={{position:'fixed', top:8, left:'50%', transform:'translateX(-50%)', zIndex:900, background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, boxShadow:'0 4px 16px rgba(0,0,0,0.2)', padding:'8px 12px', fontSize:13, display:'flex', gap:10, alignItems:'center', maxWidth:'92vw'}}>{txt}<Btn v="sec" onClick={() => { setHide(true); try { sessionStorage.setItem('eos-bk-hide', '1'); if (!dir) { localStorage.setItem('eos-bk-off', '1'); setHideOff(true); } } catch (e) {} }} style={{fontSize:12, padding:'4px 10px'}}>Hide</Btn></div>;
+  const bar = txt => !hide && <div className="no-print" style={{position:'fixed', top:8, left:'50%', transform:'translateX(-50%)', zIndex:900, background:'var(--surface)', border:'1px solid var(--border)', borderRadius:8, boxShadow:'0 4px 16px rgba(0,0,0,0.2)', padding:'8px 12px', fontSize:13, display:'flex', gap:10, alignItems:'center', maxWidth:'92vw'}}>{txt}<Btn v="sec" onClick={() => { setHide(true); try { sessionStorage.setItem('eos-bk-hide', '1'); if (!dir) { localStorage.setItem('eos-bk-off', '1'); setHideOff(true); } } catch (e) {} }} style={{fontSize:12, padding:'4px 10px'}}>Hide</Btn></div>;
   return (
     <>
       {supported && !open && !dir && !hideOff && bar(<><span>Backups are not enabled.</span><Btn onClick={() => window.dispatchEvent(new Event('eos-open-backups'))} style={{fontSize:12, padding:'4px 10px'}}>Enable</Btn></>)}
@@ -3236,6 +3314,9 @@ function App({bundle, onLogout, onRekey}) {
   useEffect(() => { if (!pplGo && !mtGo && !refGo) return; const t = setTimeout(() => { setPplGo(null); setMtGo(null); setRefGo(null); }, 500); return () => clearTimeout(t); }, [pplGo, mtGo, refGo]);
   const [selDay, setSelDay] = useState(todayStr());
   const [year, setYear] = useState(todayYear());
+  const [reviewYear, setReviewYear] = useState(defaultReviewYear);
+  const [printYear, setPrintYear] = useState(todayYear());
+  const [printAsk, setPrintAsk] = useState(true);
   const [navOpen, setNavOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   // Cmd+K / Ctrl+K → open global search
@@ -3538,8 +3619,8 @@ function App({bundle, onLogout, onRekey}) {
 
   const goToDay = day => { setSelDay(day); setTab('diario'); if (isMobile) setNavOpen(false); };
   // Año efectivo: las pestañas con selector usan el año elegido; Daily el de su día; el resto, el de hoy.
-  const YEAR_TABS = ['vision','month','rocks_all','scorecard','l10_main','qreview_main','print'];
-  const effYear = YEAR_TABS.indexOf(tab) >= 0 ? year : (tab === 'diario' ? yearOfDateStr(selDay) : todayYear());
+  const YEAR_TABS = ['vision','month','rocks_all','scorecard','l10_main','qreview_main'];
+  const effYear = tab === 'yreview_main' ? reviewYear : tab === 'print' ? printYear : YEAR_TABS.indexOf(tab) >= 0 ? year : (tab === 'diario' ? yearOfDateStr(selDay) : todayYear());
   setActiveYear(effYear);
 
   const GNAV = [
@@ -3559,7 +3640,8 @@ function App({bundle, onLogout, onRekey}) {
     ]},
     {label:'Review', items: [
       ['l10_main','L10 Meetings'],
-      ['qreview_main','Q Review']
+      ['qreview_main','Q Review'],
+      ['yreview_main','Year Review']
     ]},
     {label:'Reference', items: [
       ['hockey','Hockey'],
@@ -3570,7 +3652,7 @@ function App({bundle, onLogout, onRekey}) {
       ['gifts','Presents'],
       ['drinks','Drinks'],
       ['rests','Restaurants'],
-      ['lifeyears','Years']
+      ['lifeyears','Yearly Events']
     ]}
   ];
   const GNAV_FLAT = GNAV.flatMap(s => s.items);
@@ -3685,7 +3767,7 @@ function App({bundle, onLogout, onRekey}) {
           <div ref={moreRef} style={{padding:'10px 12px', borderTop:'1px solid rgba(255,255,255,0.07)',
                        display:'flex', gap:6, alignItems:'center', position:'relative'}}>
             <input ref={importRef} type="file" accept=".json" style={{display:'none'}} onChange={importJSON}/>
-            <button onClick={() => { setTab('print'); if (isMobile) setNavOpen(false); }} className="side-btn"
+            <button onClick={() => { setPrintYear(todayYear()); setPrintAsk(true); setTab('print'); if (isMobile) setNavOpen(false); }} className="side-btn"
               title="Print / PDF"
               style={{flex:1, display:'flex', alignItems:'center', justifyContent:'center', gap:6}}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -3782,7 +3864,11 @@ function App({bundle, onLogout, onRekey}) {
             </svg>
           </button>
         )}
-        <YearCtx.Provider value={{year, setYear, copyYear: (a, b, w) => upd(dd => { copyYearStructure(dd, a, b, w); })}}>
+        {tab === 'print' && printAsk && (
+          <PrintYearAsk value={printYear} onChange={setPrintYear} onOk={() => setPrintAsk(false)} onCancel={() => setTab('diario')}/>
+        )}
+        <YearCtx.Provider value={{...(tab === 'yreview_main' ? {year: reviewYear, setYear: setReviewYear}
+                                    : tab === 'print' ? {year: printYear, setYear: setPrintYear} : {year, setYear}), copyYear: (a, b, w) => upd(dd => { copyYearStructure(dd, a, b, w); })}}>
         <div key={tab + ':' + effYear}>
           {tab === 'diario' && <DailyTab data={d} upd={upd} selDay={selDay} setSelDay={setSelDay} goToDay={goToDay}/>}
           {tab === 'vision' && <VisionTab data={d} upd={upd}/>}
@@ -3803,7 +3889,8 @@ function App({bundle, onLogout, onRekey}) {
           {tab === 'procesos' && <ProcessesTab data={d} upd={upd}/>}
           {tab === 'l10_main' && <L10MainTab data={d} upd={upd}/>}
           {tab === 'qreview_main' && <QReviewMainTab data={d} upd={upd}/>}
-          {tab === 'print' && <PrintView data={d} onBack={() => setTab('diario')}/>}
+          {tab === 'yreview_main' && <YearReviewTab data={d} upd={upd}/>}
+          {tab === 'print' && !printAsk && <PrintView data={d} onBack={() => setTab('diario')}/>}
         </div>
         </YearCtx.Provider>
       </main>
@@ -3824,6 +3911,7 @@ function App({bundle, onLogout, onRekey}) {
         <SearchPalette data={d} onClose={() => setSearchOpen(false)}
           onNavigate={it => {
             setTab(it.tab);
+            if (it.year) setReviewYear(it.year);
             if (it.selDay) setSelDay(it.selDay);
             if (it.open) {
               const o = {...it.open, t: Date.now()};
@@ -8581,12 +8669,11 @@ function LifeYearsTab({data, upd, go}) {
     lyTrips(ys[y]).forEach(t => { if (pplNorm(t.t + ' ' + bkText(t.html)).indexOf(nq) >= 0) found.push({k:'t', y, t}); });
   });
   const pick = (y, hlText, trip) => { setSel(y); setQ(''); setHl(hlText || ''); setOpenTrip(trip || ''); };
-  const pill = on => ({padding:'5px 14px', borderRadius:16, fontSize:13, fontWeight: on ? 700 : 500, cursor:'pointer', border:'1px solid ' + (on ? 'var(--brand)' : 'var(--border)'), background: on ? 'var(--brand-soft)' : 'var(--surface)', color: on ? 'var(--brand)' : 'var(--text)', whiteSpace:'nowrap', flexShrink:0});
   return (
     <div>
       <PageTitle icon="lifeyears" right={<>
         <span style={{fontSize:12, color:'var(--muted)', whiteSpace:'nowrap'}}>{years.length} years</span>
-        <ExportBtn file="Years" title="Years" disabled={!years.length} get={() => years.map(y => {
+        <ExportBtn file="Yearly Events" title="Yearly Events" disabled={!years.length} get={() => years.map(y => {
           const r = ys[y] || {};
           const parts = [];
           if (r.summary) parts.push({h: 'Summary', html: r.summary});
@@ -8595,12 +8682,16 @@ function LifeYearsTab({data, upd, go}) {
           return {head: y, parts};
         })}/>
         <Btn onClick={addYear} style={{fontSize:12, padding:'6px 14px'}}>+ Year</Btn>
-      </>}>Years</PageTitle>
+      </>}>Yearly Events</PageTitle>
       <div style={{display:'flex', gap:8, alignItems:'center', flexWrap: isMobile ? 'wrap' : 'nowrap', marginBottom:14}}>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search all years…" style={{...S.inp, flex:'0 1 260px', minWidth:120, fontSize:13}}/>
-        <div style={{display:'flex', gap:6, overflowX:'auto', flex:1, minWidth:0, paddingBottom:2}}>
-          {years.map(y => <div key={y} onClick={() => { setSel(y); setQ(''); setHl(''); setOpenTrip(''); }} style={pill(!nq && y === sel)}>{y}</div>)}
-        </div>
+        {years.length > 0 && (
+          <select value={sel} aria-label="Year" title="Year"
+            onChange={e => { setSel(e.target.value); setQ(''); setHl(''); setOpenTrip(''); }}
+            style={{...S.inp, width:'auto', minWidth:96, fontSize:14, fontWeight:700, color:'var(--brand)', background:'var(--surface)', cursor:'pointer'}}>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        )}
       </div>
       {!years.length && <div style={{...S.card, color:'var(--muted)', fontSize:13}}>No years yet. Press "+ Year".</div>}
       {nq && (
@@ -9358,6 +9449,68 @@ function DailyTab({data, upd, selDay, setSelDay, goToDay}) {
   );
 }
 
+// ---------------------------------------------------------------------
+// Piezas comunes de L10 / Q Review / Year Review
+// ---------------------------------------------------------------------
+// Bloques abiertos/cerrados: se recuerda en cada dispositivo (localStorage). Por defecto, abiertos.
+function useOpenBlocks(screen) {
+  const lk = 'eos-blocks-' + screen;
+  const [closed, setClosed] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(lk) || '{}') || {}; } catch (e) { return {}; }
+  });
+  const toggle = k => {
+    const n = {...closed, [k]: !closed[k]};
+    setClosed(n);
+    try { localStorage.setItem(lk, JSON.stringify(n)); } catch (e) {}
+  };
+  return [k => !closed[k], toggle];
+}
+function BlockTitle({label, open, onToggle}) {
+  return (
+    <button onClick={onToggle} aria-expanded={open} className="review-block-title"
+      style={{flex:'1 1 auto', minWidth:0, display:'flex', alignItems:'center', gap:10, background:'transparent',
+              border:'none', padding:0, cursor:'pointer', textAlign:'left', fontFamily:'inherit'}}>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" strokeWidth="2.5"
+        strokeLinecap="round" strokeLinejoin="round"
+        style={{flexShrink:0, transform: open ? 'rotate(90deg)' : 'none', transition:'transform .15s'}}>
+        <polyline points="9 6 15 12 9 18"/>
+      </svg>
+      <H3 style={{marginBottom:0}}>{label}</H3>
+    </button>
+  );
+}
+// Texto que crece solo; 'rows' es el mínimo de líneas visibles.
+function GrowText({value, onChange, placeholder, rows, label}) {
+  const fit = el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } };
+  return (
+    <textarea value={value || ''} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+      aria-label={label} rows={rows || 1} ref={fit}
+      style={{width:'100%', border:'none', outline:'none', fontSize:13, padding:'4px 0', background:'transparent',
+              resize:'none', overflow:'hidden', color:'var(--text)', fontFamily:'inherit', lineHeight:1.5,
+              borderBottom:'1px solid var(--surface-alt)'}}/>
+  );
+}
+function ConcludeBlock({focusLabel, focus, onFocus, emptyMsg, fields, rec, setField}) {
+  return (
+    <div>
+      <div style={{marginBottom:16}}>
+        <label style={S.lbl}>{focusLabel}</label>
+        {focus.manual
+          ? <GrowText value={focus.text} onChange={onFocus} label={focusLabel} placeholder="What are your 3 things to focus on?"/>
+          : <div style={{fontSize:13, color: focus.text ? 'var(--text)' : 'var(--muted-soft)', padding:'4px 0', lineHeight:1.5,
+                         whiteSpace:'pre-wrap', borderBottom:'1px solid var(--surface-alt)',
+                         fontStyle: focus.text ? 'normal' : 'italic'}}>{focus.text || emptyMsg}</div>}
+      </div>
+      {fields.map(f => (
+        <div key={f.k} style={{marginBottom:16}}>
+          <label style={S.lbl}>{f.label}</label>
+          <GrowText value={rec[f.k]} onChange={v => setField(f.k, v)} placeholder={f.ph} label={f.label}/>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function L10MainTab({data, upd}) {
   const curWn = getCurWn();
   const [selQ, setSelQ] = useState(getCurQ());
@@ -9400,7 +9553,19 @@ function WeekL10({data, upd, qKey, weekNum, embedded}) {
   const sessionKey = 'w' + weekNum;
   const idsIssues = (qData.idsIssues || []).filter(i => i.sessionKey === sessionKey);
   const editable = k => !!blockEdit[k];
-  const AGENDA = [
+  const nf = isNewFmt(qKey);
+  const [isOpen, toggleOpen] = useOpenBlocks('l10');
+  const AGENDA = nf ? [
+    {k:'segue', label:'1. Segue', phase:'REVIEW'},
+    {k:'scorecard', label:'2. Scorecard', phase:'REVIEW'},
+    {k:'rocks', label:'3. Rocks Review', phase:'REVIEW'},
+    {k:'projects', label:'4. Headlines / Projects', phase:'REVIEW'},
+    {k:'todosreview', label:'5. To-Dos Review', phase:'REVIEW'},
+    {k:'ids', label:'6. IDS', phase:'SOLVE (IDS)'},
+    {k:'todosnew', label:'7.1 To-Dos Next Week', phase:'CONCLUDE'},
+    {k:'conclude', label:'7.2 Conclude', phase:'CONCLUDE'},
+    {k:'rating', label:'7.3 Week Rating', phase:'CONCLUDE'}
+  ] : [
     {k:'scorecard', label:'Scorecard', phase:'REVIEW'},
     {k:'rocks', label:'Rocks Review', phase:'REVIEW'},
     {k:'todosreview', label:'To-Dos Review', phase:'REVIEW'},
@@ -9437,8 +9602,9 @@ function WeekL10({data, upd, qKey, weekNum, embedded}) {
         )}
         <div style={{...S.card, padding:0, overflow:'hidden', marginBottom:9}}>
           <div style={{padding:'13px 18px', display:'flex', alignItems:'center', justifyContent:'space-between', gap:8}}>
-            <H3 style={{marginBottom:0}}>{seg.label}</H3>
-            {seg.k !== 'conclude' && seg.k !== 'rating' && (
+            {nf ? <BlockTitle label={seg.label} open={isOpen(seg.k)} onToggle={() => toggleOpen(seg.k)}/>
+                : <H3 style={{marginBottom:0}}>{seg.label}</H3>}
+            {seg.k !== 'conclude' && seg.k !== 'rating' && seg.k !== 'segue' && (!nf || isOpen(seg.k)) && (
               <Btn v={blockEdit[seg.k] ? 'pri' : 'sec'}
                 onClick={() => setBlockEdit(o => ({...o, [seg.k]: !o[seg.k]}))}
                 style={{fontSize:11, padding:'4px 10px'}}>
@@ -9446,8 +9612,9 @@ function WeekL10({data, upd, qKey, weekNum, embedded}) {
               </Btn>
             )}
           </div>
-          {true && (
+          {(!nf || isOpen(seg.k)) && (
             <div style={{padding:'0 18px 16px'}}>
+              {seg.k === 'segue' && <GrowText rows={4} value={wData.segue} onChange={v => setWD('segue', v)} label="Segue" placeholder="Good news, personal and professional..."/>}
               {seg.k === 'todosreview' && <L10Todos data={data} upd={upd} qKey={qKey} weekNum={weekNum} idsIssues={idsIssues} editMode={editable('todosreview')} mode="review"/>}
               {seg.k === 'todosnew' && (<React.Fragment>
                 <L10Todos data={data} upd={upd} qKey={qKey} weekNum={weekNum} idsIssues={idsIssues} editMode={editable('todosnew')} mode="new"/>
@@ -9518,7 +9685,12 @@ function WeekL10({data, upd, qKey, weekNum, embedded}) {
               {seg.k === 'rocks' && <L10Rocks rocks={getQuarterRocks(data, qKey)} wr={qData.weeklyRocks || {}} qw={weeks} qKey={qKey} weekNum={weekNum} idsIssues={idsIssues} upd={upd} editMode={editable('rocks')}/>}
               {seg.k === 'projects' && <L10Projects data={data} upd={upd} qKey={qKey} weekNum={weekNum} idsIssues={idsIssues} editMode={editable('projects')}/>}
               {seg.k === 'ids' && <L10Issues data={data} upd={upd} qKey={qKey} idsIssues={idsIssues} weekNum={weekNum} editMode={editable('ids')}/>}
-              {seg.k === 'conclude' && (() => {
+              {seg.k === 'conclude' && nf && (
+                <ConcludeBlock focusLabel="Focus This Week" focus={{manual:false, text: prevWeekRecord(data, weekNum)}}
+                  emptyMsg="No focus written last week." rec={wData} setField={setWD}
+                  fields={wData.weekReview ? L10_FIELDS.slice(0, 5).concat([{k:'weekReview', label:'Week Review', ph:''}], L10_FIELDS.slice(5)) : L10_FIELDS}/>
+              )}
+              {seg.k === 'conclude' && !nf && (() => {
                 // Read prev week's improvements (from any quarter) — shown READ-ONLY
                 // as "Focus This Week" at the top.
                 const prevImprovements = prevWeekRecord(data, weekNum);
@@ -10104,7 +10276,19 @@ function QReview({data, upd, qKey, qData}) {
   const qn = parseInt(qKey.split('-Q')[1]);
   const qw = qWeeks(qn);
   const lastWk = qw[qw.length - 1]; // Last week of the quarter (used as the "review week" anchor)
-  const AGENDA = [
+  const nf = isNewFmt(qKey);
+  const [isOpen, toggleOpen] = useOpenBlocks('qreview');
+  const AGENDA = nf ? [
+    {k:'segue', label:'1. Segue', phase:'REVIEW'},
+    {k:'scorecard', label:'2. Scorecard', phase:'REVIEW'},
+    {k:'rocks', label:'3. Rocks Review', phase:'REVIEW'},
+    {k:'issues', label:'4. IDS', phase:'SOLVE (IDS)'},
+    {k:'vision', label:'5.1 Vision Alignment', phase:'CONCLUDE'},
+    {k:'nextrocks', label:'5.2 Next Quarter Rocks', phase:'CONCLUDE'},
+    {k:'todosnew', label:'5.3 To-Dos Next Week', phase:'CONCLUDE'},
+    {k:'conclude', label:'5.4 Conclude', phase:'CONCLUDE'},
+    {k:'rating', label:'5.5 Quarter Rating', phase:'CONCLUDE'}
+  ] : [
     {k:'scorecard', label:'Scorecard', phase:'REVIEW'},
     {k:'rocks', label:'Rocks Review', phase:'REVIEW'},
     {k:'issues', label:'IDS', phase:'SOLVE (IDS)'},
@@ -10173,8 +10357,9 @@ function QReview({data, upd, qKey, qData}) {
         )}
         <div style={{...S.card, padding:0, overflow:'hidden', marginBottom:8}}>
           <div style={{padding:'12px 18px', display:'flex', alignItems:'center', justifyContent:'space-between', gap:8}}>
-            <H3 style={{marginBottom:0}}>{seg.label}</H3>
-            {(seg.k === 'scorecard' || seg.k === 'rocks' || seg.k === 'issues') && (
+            {nf ? <BlockTitle label={seg.label} open={isOpen(seg.k)} onToggle={() => toggleOpen(seg.k)}/>
+                : <H3 style={{marginBottom:0}}>{seg.label}</H3>}
+            {(seg.k === 'scorecard' || seg.k === 'rocks' || seg.k === 'issues') && (!nf || isOpen(seg.k)) && (
               <Btn v={blockEdit[seg.k] ? 'pri' : 'sec'}
                 onClick={() => setBlockEdit(o => ({...o, [seg.k]: !o[seg.k]}))}
                 style={{fontSize:11, padding:'4px 10px'}}>
@@ -10182,8 +10367,9 @@ function QReview({data, upd, qKey, qData}) {
               </Btn>
             )}
           </div>
-          {true && (
+          {(!nf || isOpen(seg.k)) && (
             <div style={{padding:'0 18px 16px'}}>
+              {seg.k === 'segue' && <GrowText rows={4} value={rev.segue} onChange={v => setR('segue', v)} label="Segue" placeholder="Good news, personal and professional..."/>}
               {seg.k === 'scorecard' && (
                 <ScorecardSummary scorecard={sc} qw={qw} bare={true}
                   renderMetricExtra={editable('scorecard') ? (m => (
@@ -10318,12 +10504,30 @@ function QReview({data, upd, qKey, qData}) {
                   })()}
                 </div>
               )}
-              {(seg.k === 'vision' || seg.k === 'nextrocks') && (
+              {seg.k === 'nextrocks' && nf && (() => {
+                const nk = nextQKey(qKey);
+                const nr = getQuarterRocks(data, nk);
+                const nLbl = nk.split('-')[1] + ' ' + parseInt(nk);
+                return (
+                  <div>
+                    <div style={{fontSize:12, color:'var(--muted)', marginBottom:8}}>{nLbl} · view only. Edit them in Plan / Rocks.</div>
+                    {nr.length === 0
+                      ? <EmptyState icon="target" message={'No rocks marked for ' + nLbl + ' yet.'}/>
+                      : <GanttChart readOnly rocks={nr} wr={(data.quarters[nk] && data.quarters[nk].weeklyRocks) || {}} qw={qWeeks(parseInt(nk.split('-Q')[1]))} qKey={nk}/>}
+                    {rev.nextrocks && <div style={{fontSize:13, whiteSpace:'pre-wrap', marginTop:10}}>{rev.nextrocks}</div>}
+                  </div>
+                );
+              })()}
+              {(seg.k === 'vision' || (seg.k === 'nextrocks' && !nf)) && (
                 <textarea style={S.ta} value={rev[seg.k] || ''}
                   onChange={e => setR(seg.k, e.target.value)}
                   placeholder={seg.k === 'vision' ? 'Aligned with Vision?' : 'Proposed Rocks for next quarter...'}/>
               )}
-              {seg.k === 'conclude' && (() => {
+              {seg.k === 'conclude' && nf && (
+                <ConcludeBlock focusLabel="Focus This Quarter" focus={qFocusThis(data, qKey)} onFocus={v => setR('focusThis', v)}
+                  emptyMsg="No focus written last quarter." fields={Q_FIELDS} rec={rev} setField={setR}/>
+              )}
+              {seg.k === 'conclude' && !nf && (() => {
                 const qFields = [
                   {k:'headlines', label:'Headlines', ph:'What stands out this quarter?'},
                   {k:'lessons', label:'Lessons', ph:'What were the 3 biggest lessons you learned this quarter?'},
@@ -10398,6 +10602,310 @@ function QReview({data, upd, qKey, qData}) {
 }
 
 // =====================================================================
+// Year Review (data.yearReviews[año]) — revisa el año y prepara el siguiente
+// =====================================================================
+const OBJ_FIELDS = [
+  {k:'result', label:'Expected result'},
+  {k:'kpi', label:'Success indicator'},
+  {k:'date', label:'Target date'},
+  {k:'step', label:'First step'}
+];
+const YR_TEXTS = ['segue', 'goalsNote', 'rocksNote', 'learnings', 'coreNote', 'ltNote', 'threeNote', 'longIssues',
+                  'newScorecard', 'rocksDef', 'ids', 'focusThis'].concat(Y_FIELDS.map(f => f.k));
+const yearReviewHasContent = r => !!r && (YR_TEXTS.some(k => r[k]) || !!r.rating ||
+  (r.objectives || []).some(o => o.title || OBJ_FIELDS.some(f => o[f.k])) ||
+  Object.values(r.areaRatings || {}).some(a => a && (a.score || a.note)));
+
+// Lo que hay en Plan / Vision, por área. field = 'phrase' o una lista de objetivos.
+function VisionRecap({data, y, field}) {
+  const areas = visionForYear(data, y).areas || {};
+  const list = ((data.vision && data.vision.areasList) || LIFE_AREAS);
+  const rows = list.map(la => {
+    const a = areas[la.k] || {};
+    const items = field === 'phrase'
+      ? [{title: a.phrase || (a.values || [])[0] || ''}]
+      : (a[field] || []);
+    return {la, items: items.filter(g => g.title)};
+  }).filter(r => r.items.length);
+  if (!rows.length) return <div style={{fontSize:13, color:'var(--muted-soft)', fontStyle:'italic'}}>Nothing written in Vision {y} yet.</div>;
+  return (
+    <div>
+      {rows.map(({la, items}) => (
+        <div key={la.k} style={{display:'flex', gap:10, padding:'5px 0', borderBottom:'1px solid var(--surface-alt)', fontSize:13, lineHeight:1.5}}>
+          <div style={{flex:'0 0 90px', fontWeight:700, color:'var(--brand)'}}>{la.label}</div>
+          <div style={{flex:1, minWidth:0}}>
+            {items.map((g, i) => (
+              <div key={g.id || i}>{field !== 'phrase' && <span style={{color: g.done ? 'var(--ok-line)' : 'var(--muted-soft)', fontWeight:700, marginRight:6}}>{g.done ? '✓' : '•'}</span>}{g.title}</div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+function YearRocksRecap({data, y}) {
+  const flat = getYearRocksFlat(data, y);
+  if (!flat.length) return <div style={{fontSize:13, color:'var(--muted-soft)', fontStyle:'italic'}}>No rocks in {y}.</div>;
+  const done = flat.filter(x => x.rock.completed).length;
+  return (
+    <div>
+      <div style={{fontSize:12, color:'var(--muted)', marginBottom:4}}>{done} of {flat.length} completed</div>
+      {flat.map((x, i) => (
+        <React.Fragment key={x.rock.id}>
+          {(i === 0 || flat[i - 1].areaKey !== x.areaKey) && <div style={{fontSize:12, fontWeight:700, color:'var(--brand)', marginTop:8}}>{x.areaLabel}</div>}
+          <div style={{display:'flex', gap:8, padding:'4px 0', borderBottom:'1px solid var(--surface-alt)', fontSize:13, alignItems:'baseline'}}>
+            <span style={{flex:'0 0 28px', fontWeight:800, color: x.rock.completed ? 'var(--ok-line)' : 'var(--muted)'}}>R{x.num}</span>
+            <span style={{flex:1, minWidth:0}}>{x.rock.title || '(untitled)'}</span>
+            <span style={{flexShrink:0, fontSize:12, fontWeight:700, color: x.rock.completed ? 'var(--ok-fg)' : 'var(--muted)'}}>{x.rock.completed ? '✓ Completed' : 'Not completed'}</span>
+          </div>
+        </React.Fragment>
+      ))}
+    </div>
+  );
+}
+function YearScorecardTable({data, y}) {
+  const rows = yearScorecard(data, y);
+  if (!rows.length) return <div style={{fontSize:13, color:'var(--muted-soft)', fontStyle:'italic'}}>No metrics in {y}.</div>;
+  const c = {padding:'5px 4px', textAlign:'center', fontSize:12};
+  return (
+    <div>
+      <table className="zebra" style={{width:'100%', borderCollapse:'collapse', tableLayout:'fixed'}}>
+        <colgroup><col style={{width:'40%'}}/>{['g'].concat(QS).map(k => <col key={k}/>)}</colgroup>
+        <thead><tr className="th-brand" style={{background:'var(--brand-soft)', borderBottom:'2px solid var(--brand)'}}>
+          <th style={{...c, textAlign:'left'}}>Metric</th><th style={c}>Goal</th>{QS.map(q => <th key={q} style={c}>{q}</th>)}
+        </tr></thead>
+        <tbody>{rows.map((r, i) => (
+          <tr key={i}><td style={{...c, textAlign:'left', fontWeight:600, wordBreak:'break-word'}}>{r.metric}</td>
+            <td style={{...c, color:'var(--brand)', fontWeight:700}}>{r.goal || '—'}</td>
+            {QS.map(q => <td key={q} style={c}>{r.byQ[q] || '—'}</td>)}</tr>
+        ))}</tbody>
+      </table>
+      <div style={{fontSize:11, color:'var(--muted)', marginTop:4}}>Weekly average per quarter, counting only weeks with data.</div>
+    </div>
+  );
+}
+
+function YearReviewTab({data, upd}) {
+  const y = YEAR;
+  const isMobile = useIsMobile();
+  const [isOpen, toggleOpen] = useOpenBlocks('yreview');
+  const rev = (data.yearReviews || {})[y] || {};
+  const edit = fn => upd(d => {
+    if (!d.yearReviews) d.yearReviews = {};
+    if (!d.yearReviews[y]) d.yearReviews[y] = {};
+    fn(d.yearReviews[y], d);
+  });
+  const setR = (k, v) => edit(r => { r[k] = v; });
+  const setAR = (ak, f, v) => edit(r => {
+    if (!r.areaRatings) r.areaRatings = {};
+    if (!r.areaRatings[ak]) r.areaRatings[ak] = {};
+    r.areaRatings[ak][f] = v;
+  });
+  const areasList = ((data.vision && data.vision.areasList) || LIFE_AREAS);
+  const objs = rev.objectives || [];
+  const setObj = (id, f, v) => edit(r => { const o = (r.objectives || []).find(x => x.id === id); if (o) o[f] = v; });
+  // ¿Este objetivo ya está en el 1-Year del año siguiente?
+  const nextAreas = visionForYear(data, y + 1).areas || {};
+  const inVision = o => !!o.goalId && Object.values(nextAreas).some(a => ((a && a.oneYearGoals) || []).some(g => g.id === o.goalId));
+  const ready = objs.filter(o => (o.title || '').trim() && !inVision(o));
+  const copyToVision = () => edit((r, d) => {
+    if (!d.visionYears) d.visionYears = {};
+    if (!d.visionYears[y + 1]) d.visionYears[y + 1] = {values:[], ltView:'', threeYearView:'', oneYearView:'', areas:{}};
+    const v = d.visionYears[y + 1];
+    if (!v.areas) v.areas = {};
+    (r.objectives || []).forEach(o => {
+      const title = (o.title || '').trim();
+      if (!title) return;
+      if (o.goalId && Object.values(v.areas).some(a => ((a && a.oneYearGoals) || []).some(g => g.id === o.goalId))) return;
+      const ak = o.area || (areasList[0] && areasList[0].k);
+      if (!ak) return;
+      const was = v.areas[ak];
+      if (!was || JSON.stringify(was) === JSON.stringify(emptyArea())) v.areas[ak] = {...emptyArea(), fromReview: true};
+      const a = v.areas[ak];
+      if (!a.oneYearGoals) a.oneYearGoals = [];
+      const same = a.oneYearGoals.find(g => (g.title || '').trim().toLowerCase() === title.toLowerCase());
+      if (same) { o.goalId = same.id; return; }
+      const id = uid();
+      a.oneYearGoals.push({id, title, explanation: OBJ_FIELDS.filter(f => o[f.k]).map(f => f.label + ': ' + (f.k === 'date' ? fmtDMY(o.date) : o[f.k])).join('\n')});
+      o.goalId = id;
+    });
+  });
+  const txt = (k, ph, rows) => <GrowText rows={rows || 3} value={rev[k]} onChange={v => setR(k, v)} placeholder={ph || 'Write here...'} label={ph || k}/>;
+  // Función normal (no componente) para que los textos no pierdan el cursor al escribir
+  const part = (title, children) => (
+    <div style={{marginBottom:22}}>
+      <div style={{fontSize:13, fontWeight:700, color:'var(--text)', marginBottom:6}}>{title}</div>
+      {children}
+    </div>
+  );
+  const BLOCKS = [
+    {k:'segue', label:'1. Segue', body: () => txt('segue', 'Good news, personal and professional...', 8)},
+    {k:'yir', label:'2. Year in Review', body: () => (<>
+      {part('Annual goals: how did they go?', <><VisionRecap data={data} y={y} field="oneYearGoals"/>{txt('goalsNote')}</>)}
+      {part('Rocks over the four quarters', <><YearRocksRecap data={data} y={y}/>{txt('rocksNote')}</>)}
+      {part('Main successes, mistakes and lessons', txt('learnings', '', 5))}
+    </>)},
+    {k:'vto', label:'3. V/TO Review', body: () => (<>
+      {part('Core Values / Core Focus', <><VisionRecap data={data} y={y} field="phrase"/>{txt('coreNote')}</>)}
+      {part('Long-Term Target', <><VisionRecap data={data} y={y} field="ltGoals"/>{txt('ltNote')}</>)}
+      {part('3-Year Picture', <><VisionRecap data={data} y={y} field="threeYearGoals"/>{txt('threeNote')}</>)}
+      {part('Main long-term opportunities, threats and issues', txt('longIssues', '', 5))}
+    </>)},
+    {k:'plan', label:'4. 1-Year Plan Definition · ' + (y + 1), body: () => (<>
+      {part('Annual strategic objectives', <>
+        {objs.map(o => (
+          <div key={o.id} style={{border:'1px solid var(--border)', borderRadius:'var(--r-md)', padding:12, marginBottom:10}}>
+            <div style={{display:'flex', gap:8, alignItems:'center', flexWrap:'wrap', marginBottom:8}}>
+              <select value={o.area || ''} aria-label="Area" disabled={inVision(o)} onChange={e => setObj(o.id, 'area', e.target.value)}
+                style={{...S.inp, width:'auto', fontSize:13, padding:'6px 8px', background:'var(--surface)'}}>
+                {areasList.map(a => <option key={a.k} value={a.k}>{a.label}</option>)}
+              </select>
+              <input value={o.title || ''} onChange={e => setObj(o.id, 'title', e.target.value)} placeholder="Objective" aria-label="Objective"
+                style={{...S.inp, flex:'1 1 180px', width:'auto', minWidth:0, fontSize:13, fontWeight:600, padding:'6px 8px', background:'transparent'}}/>
+              {inVision(o) && <span style={{fontSize:11, fontWeight:700, color:'var(--ok-fg)', flexShrink:0}}>✓ In Vision {y + 1}</span>}
+              <XBtn size={14} onClick={() => { if (confirm('Delete this objective from the Year Review?')) edit(r => { r.objectives = (r.objectives || []).filter(x => x.id !== o.id); }); }}/>
+            </div>
+            <div style={{display:'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap:10}}>
+              {OBJ_FIELDS.map(f => (
+                <div key={f.k}><label style={S.lbl}>{f.label}</label>
+                  {f.k === 'date'
+                    ? <DatePicker value={o.date || ''} onChange={v => setObj(o.id, 'date', v)}/>
+                    : <GrowText value={o[f.k]} onChange={v => setObj(o.id, f.k, v)} label={f.label} placeholder="..."/>}
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+          <Btn v="sec" style={{fontSize:12, padding:'6px 12px'}}
+            onClick={() => edit(r => { r.objectives = (r.objectives || []).concat([{id: uid(), area: (areasList[0] && areasList[0].k) || '', title:''}]); })}>+ Objective</Btn>
+          {objs.length > 0 && <Btn disabled={!ready.length} onClick={copyToVision} style={{fontSize:12, padding:'6px 12px', opacity: ready.length ? 1 : 0.5}}>Copy to Vision {y + 1} · 1-Year</Btn>}
+        </div>
+      </>)}
+      {part('Scorecard ' + y, <YearScorecardTable data={data} y={y}/>)}
+      {part('New scorecard: main indicators for ' + (y + 1), txt('newScorecard', '', 5))}
+    </>)},
+    {k:'rocks', label:'5. Rocks Definition · ' + (y + 1), body: () => txt('rocksDef', 'Rocks for ' + (y + 1) + '...', 5)},
+    {k:'ids', label:'6. IDS Strategic', body: () => txt('ids', 'Solve the most important issues that could prevent achieving the plan...', 5)},
+    {k:'conclude', label:'7. Conclude', body: () => (
+      <ConcludeBlock focusLabel="Focus This Year" focus={yFocusThis(data, y)} onFocus={v => setR('focusThis', v)}
+        emptyMsg="No focus written last year." fields={Y_FIELDS} rec={rev} setField={setR}/>)},
+    {k:'rating', label:'8. Year Rating', body: () => (
+      <div>
+        <label style={S.lbl}>Overall year rating (1-10)</label>
+        <div style={{display:'flex', gap:4, marginTop:6, marginBottom:8}}>
+          {[1,2,3,4,5,6,7,8,9,10].map(n => (
+            <button key={n} onClick={() => setR('rating', rev.rating === n ? null : n)}
+              style={{flex:'1 1 0', minWidth:0, height:36, borderRadius:7, border:'1px solid var(--border)', cursor:'pointer',
+                      fontWeight:700, fontSize:13, padding:0, background: rev.rating === n ? 'var(--brand)' : 'white',
+                      color: rev.rating === n ? 'white' : 'var(--brand)'}}>{n}</button>
+          ))}
+        </div>
+        <div style={{marginTop:14, borderTop:'1px solid var(--surface-alt)'}}>
+          {areasList.map(a => {
+            const ar = (rev.areaRatings && rev.areaRatings[a.k]) || {};
+            return (
+              <div key={a.k} style={{display:'flex', alignItems:'center', gap:10, padding:'6px 0', borderBottom:'1px solid var(--surface-alt)'}}>
+                <div style={{flex:'0 0 90px', fontSize:13, fontWeight:700, color:'var(--text)'}}>{a.label}</div>
+                <select value={ar.score || ''} aria-label={a.label + ' score'} onChange={e => setAR(a.k, 'score', e.target.value ? parseInt(e.target.value) : null)}
+                  style={{flex:'0 0 60px', padding:'4px 6px', fontSize:13, fontWeight:700, borderRadius:'var(--r-sm)', border:'1px solid var(--border)',
+                          background:'white', color:'var(--brand)', cursor:'pointer', fontFamily:'inherit'}}>
+                  <option value="">—</option>
+                  {[1,2,3,4,5,6,7,8,9,10].map(n => <option key={n} value={n}>{n}</option>)}
+                </select>
+                <input value={ar.note || ''} onChange={e => setAR(a.k, 'note', e.target.value)} placeholder="Explanation..."
+                  style={{flex:'1 1 auto', minWidth:0, border:'none', outline:'none', fontSize:13, padding:'4px 0', background:'transparent',
+                          color:'var(--text)', fontFamily:'inherit'}}/>
+              </div>
+            );
+          })}
+        </div>
+      </div>)}
+  ];
+  return (
+    <div>
+      <PageTitle icon="yreview_main">Year Review</PageTitle>
+      <div className="tabbar" style={{alignItems:'center'}}>
+        <YearSelect/>
+        <span style={{fontSize:13, color:'var(--muted)', padding:'8px 0'}}>Reviews {y} and prepares {y + 1}</span>
+        {rev.rating && <span style={{marginLeft:'auto', background:'var(--brand)', color:'white', borderRadius:'var(--r-sm)', padding:'4px 10px', fontWeight:700, fontSize:13}}>{rev.rating}/10</span>}
+      </div>
+      {BLOCKS.map(b => (
+        <div key={b.k} style={{...S.card, padding:0, overflow: b.k === 'plan' ? 'visible' : 'hidden', marginBottom:9}}>
+          <div style={{padding:'13px 18px', display:'flex', alignItems:'center'}}>
+            <BlockTitle label={b.label} open={isOpen(b.k)} onToggle={() => toggleOpen(b.k)}/>
+          </div>
+          {isOpen(b.k) && <div style={{padding:'0 18px 16px'}}>{b.body()}</div>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function YearReviewPrint({data, y, SH, head}) {
+  const r = (data.yearReviews || {})[y] || {};
+  const areaList = ((data.vision && data.vision.areasList) || LIFE_AREAS);
+  const note = k => r[k] ? <div style={{...SH.p, marginTop:6}}>{r[k]}</div> : null;
+  const objs = (r.objectives || []).filter(o => o.title || OBJ_FIELDS.some(f => o[f.k]));
+  const focus = yFocusThis(data, y).text;
+  const ars = r.areaRatings || {};
+  return (
+    <section id="sec-year-review" className="print-page-break">
+      {head}
+      <h3 style={SH.h3}>1. Segue</h3>{note('segue')}
+      <h3 style={SH.h3}>2. Year in Review</h3>
+      <h4 style={SH.h4}>Annual goals</h4><VisionRecap data={data} y={y} field="oneYearGoals"/>{note('goalsNote')}
+      <h4 style={SH.h4}>Rocks</h4><YearRocksRecap data={data} y={y}/>{note('rocksNote')}
+      <h4 style={SH.h4}>Successes, mistakes and lessons</h4>{note('learnings')}
+      <h3 style={SH.h3}>3. V/TO Review</h3>
+      <h4 style={SH.h4}>Core Values / Core Focus</h4><VisionRecap data={data} y={y} field="phrase"/>{note('coreNote')}
+      <h4 style={SH.h4}>Long-Term Target</h4><VisionRecap data={data} y={y} field="ltGoals"/>{note('ltNote')}
+      <h4 style={SH.h4}>3-Year Picture</h4><VisionRecap data={data} y={y} field="threeYearGoals"/>{note('threeNote')}
+      <h4 style={SH.h4}>Long-term opportunities, threats and issues</h4>{note('longIssues')}
+      <h3 style={SH.h3}>4. 1-Year Plan Definition · {y + 1}</h3>
+      {objs.map(o => (
+        <div key={o.id} className="print-section" style={{marginBottom:8, paddingBottom:6, borderBottom:'1px solid var(--border)'}}>
+          <div style={{fontSize:13, fontWeight:700}}>{((areaList.find(a => a.k === o.area) || {}).label || '')} · {o.title}</div>
+          {OBJ_FIELDS.map(f => o[f.k] && <div key={f.k} style={{fontSize:12, whiteSpace:'pre-wrap'}}><b>{f.label}:</b> {f.k === 'date' ? fmtDMY(o.date) : o[f.k]}</div>)}
+        </div>
+      ))}
+      <h4 style={SH.h4}>Scorecard {y}</h4><YearScorecardTable data={data} y={y}/>
+      <h4 style={SH.h4}>New scorecard</h4>{note('newScorecard')}
+      <h3 style={SH.h3}>5. Rocks Definition · {y + 1}</h3>{note('rocksDef')}
+      <h3 style={SH.h3}>6. IDS Strategic</h3>{note('ids')}
+      <h3 style={SH.h3}>7. Conclude</h3>
+      {focus && <><h4 style={SH.h4}>Focus This Year</h4><div style={SH.p}>{focus}</div></>}
+      {Y_FIELDS.map(f => r[f.k] && <React.Fragment key={f.k}><h4 style={SH.h4}>{f.label}</h4>{note(f.k)}</React.Fragment>)}
+      <h3 style={SH.h3}>8. Year Rating{r.rating ? ' · ' + r.rating + '/10' : ''}</h3>
+      {areaList.map(a => ars[a.k] && (ars[a.k].score || ars[a.k].note) && (
+        <div key={a.k} style={{display:'flex', gap:10, fontSize:12, padding:'3px 0', borderBottom:'1px solid var(--surface-alt)'}}>
+          <b style={{width:110}}>{a.label}</b><b style={{width:50, color:'var(--brand)'}}>{ars[a.k].score ? ars[a.k].score + '/10' : '—'}</b><span style={{flex:1}}>{ars[a.k].note || ''}</span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+// Al entrar en Print / PDF se pregunta qué año imprimir
+function PrintYearAsk({value, onChange, onOk, onCancel}) {
+  const years = [];
+  for (let y = YEAR_MIN; y <= YEAR_MAX; y++) years.push(y);
+  return (
+    <Modal onClose={onCancel}>
+      <h2 style={{...S.h2, marginBottom:12}}>Which year do you want to print?</h2>
+      <select value={value} aria-label="Year to print" autoFocus onChange={e => onChange(parseInt(e.target.value))}
+        style={{...S.inp, fontSize:16, fontWeight:700, background:'var(--surface)', marginBottom:16}}>
+        {years.map(y => <option key={y} value={y}>{y}</option>)}
+      </select>
+      <div style={{display:'flex', gap:8, justifyContent:'flex-end'}}>
+        <Btn v="sec" onClick={onCancel}>Cancel</Btn>
+        <Btn onClick={onOk}>Continue</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+// =====================================================================
 // Print view - renders everything formatted for paper / Save as PDF
 // =====================================================================
 function PrintView({data, onBack}) {
@@ -10405,11 +10913,14 @@ function PrintView({data, onBack}) {
   const today = new Date().toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric'});
   const triggerPrint = () => { setTimeout(() => window.print(), 100); };
 
-  const sortedQs = Object.keys(data.quarters || {}).sort();
+  // Solo el año elegido (antes salían los trimestres de todos los años con el título de este)
+  const sortedQs = Object.keys(data.quarters || {}).filter(qk => parseInt(qk) === YEAR).sort();
+  const yrRev = (data.yearReviews || {})[YEAR];
+  const hasYrRev = yearReviewHasContent(yrRev);
   const monthNotes = data.monthNotes || {};
   const monthsByKey = {};
   Object.keys(monthNotes).forEach(ds => {
-    if (!monthNotes[ds]) return;
+    if (!monthNotes[ds] || parseInt(ds) !== YEAR) return;
     const mk = ds.slice(0, 7);
     if (!monthsByKey[mk]) monthsByKey[mk] = [];
     monthsByKey[mk].push({ds, note: monthNotes[ds]});
@@ -10422,14 +10933,25 @@ function PrintView({data, onBack}) {
   const ps = (data.processes || []).filter(p => p.name || p.steps);
 
   const areaList = ((data.vision && data.vision.areasList) || LIFE_AREAS);
-  const wkQFields = [
+  const nf = YEAR >= NEW_FMT_YEAR;
+  const wkQFields = nf
+    ? L10_FIELDS.slice(0, 5).concat([{k:'weekReview', label:'Week Review'}], L10_FIELDS.slice(5))
+    : [
+        {k:'headlines', label:'Headlines'},
+        {k:'gratitude', label:'Gratitude'},
+        {k:'lessons', label:'Lessons'},
+        {k:'priorities', label:'Priorities'},
+        {k:'toImprove', label:'To Improve / Actions'},
+        {k:'weekReview', label:'Week Review'},
+        {k:'improvements', label:'Focus Next Week'}
+      ];
+  const qQFields = nf ? Q_FIELDS : [
     {k:'headlines', label:'Headlines'},
     {k:'lessons', label:'Lessons'},
     {k:'priorities', label:'Priorities'},
     {k:'gratitude', label:'Gratitude'},
     {k:'improvements', label:'Improvements'}
   ];
-  const qQFields = wkQFields; // Same shape for Q Review
   const SectionHead = ({title}) => (
     <div style={{display:'flex', alignItems:'baseline', justifyContent:'space-between',
                  gap:12, marginTop:26, marginBottom:12, paddingBottom:5,
@@ -10466,6 +10988,8 @@ function PrintView({data, onBack}) {
         <span style={{fontSize:13, color:'var(--warn-fg)', flex:1, minWidth:200}}>
           Print view. Click "Print / PDF" and choose "Save as PDF" in the browser dialog.
         </span>
+        <span style={{fontSize:13, fontWeight:700, color:'var(--warn-fg)'}}>Year</span>
+        <YearSelect style={{marginRight:0}}/>
         <button onClick={triggerPrint}
           style={{padding:'8px 18px', borderRadius:8, border:'none',
                   background:'var(--brand)', color:'white', fontSize:13, fontWeight:700, cursor:'pointer'}}>Print / PDF</button>
@@ -10481,7 +11005,7 @@ function PrintView({data, onBack}) {
                      background:'var(--brand)', color:'var(--sidebar-bg)',
                      fontSize:36, fontWeight:700, letterSpacing:1, marginBottom:24}}>XE</div>
         <div style={{fontSize:38, fontWeight:700, color:'var(--sidebar-bg)', letterSpacing:-0.5, marginBottom:8}}>EOS XE</div>
-        <div style={{fontSize:18, color:'var(--muted)', marginBottom:32}}>Dashboard — Resumen completo</div>
+        <div style={{fontSize:18, color:'var(--muted)', marginBottom:32}}>Dashboard — Resumen {YEAR}</div>
         <div style={{width:80, height:3, background:'var(--brand)', margin:'0 auto 24px', borderRadius:2}}/>
         <div style={{fontSize:13, color:'var(--text-2)', fontWeight:600, textTransform:'uppercase', letterSpacing:1.5, marginBottom:4}}>
           Generado el
@@ -10497,6 +11021,7 @@ function PrintView({data, onBack}) {
             if (yrFlat.length > 0) secs.push(['sec-year-rocks', 'Rocks ' + YEAR]);
             if (sortedMonths.length > 0) secs.push(['sec-notes', 'Monthly notes']);
             sortedQs.forEach(qk => secs.push(['sec-' + qk, qk.split('-')[1] + ' ' + YEAR]));
+            if (hasYrRev) secs.push(['sec-year-review', 'Year Review ' + YEAR]);
             if (ps.length > 0) secs.push(['sec-processes', 'Processes']);
             return secs.map(([id, s], i) => (
               <a key={id} href={'#' + id}
@@ -10815,6 +11340,16 @@ function PrintView({data, onBack}) {
                           </span>
                           <TocLink/>
                         </h4>
+                        {nf && <h4 style={{...SH.h4, marginTop:4}}>7.2 Conclude</h4>}
+                        {(() => {
+                          const ft = prevWeekRecord(data, parseInt(wn));
+                          return ft ? (
+                            <div style={{marginBottom:6}}>
+                              <div style={{fontSize:10, fontWeight:700, color:'var(--text-2)', textTransform:'uppercase', letterSpacing:0.5, marginBottom:2}}>Focus This Week</div>
+                              <div style={{fontSize:12, whiteSpace:'pre-wrap', lineHeight:1.5}}>{ft}</div>
+                            </div>
+                          ) : null;
+                        })()}
                         {wkQFields.map(f => w[f.k] && (
                           <div key={f.k} style={{marginBottom:6}}>
                             <div style={{fontSize:10, fontWeight:700, color:'var(--text-2)', textTransform:'uppercase', letterSpacing:0.5, marginBottom:2}}>{f.label}</div>
@@ -10826,7 +11361,7 @@ function PrintView({data, onBack}) {
                         )}
                         {anyArea && (
                           <div style={{marginTop:8}}>
-                            <div style={{fontSize:10, fontWeight:700, color:'var(--text-2)', textTransform:'uppercase', letterSpacing:0.5, marginBottom:4}}>Area ratings</div>
+                            <div style={{fontSize:10, fontWeight:700, color:'var(--text-2)', textTransform:'uppercase', letterSpacing:0.5, marginBottom:4}}>{nf ? '7.3 Area Ratings' : 'Area ratings'}</div>
                             <table style={{width:'100%', borderCollapse:'collapse', fontSize:11}}>
                               <tbody>
                                 {areaList.map(a => {
@@ -10853,7 +11388,9 @@ function PrintView({data, onBack}) {
 
 
             {(() => {
-              const qAny = qQFields.some(f => qReview[f.k]) || qReview.issues || qReview.vision ||
+              const focusQ = nf ? qFocusThis(data, qKey).text : '';
+              const nextR = nf ? getQuarterRocks(data, nextQKey(qKey)) : [];
+              const qAny = qQFields.some(f => qReview[f.k]) || qReview.focusThis || qReview.issues || qReview.vision ||
                            qReview.nextrocks || qReview.notes || qReview.rating ||
                            (qReview.areaRatings && Object.values(qReview.areaRatings).some(ar => ar && (ar.score || ar.note)));
               if (!qAny) return null;
@@ -10862,8 +11399,14 @@ function PrintView({data, onBack}) {
               return (
                 <div className="print-section">
                   <h3 style={SH.h3}>Q Review {qReview.rating ? '· ' + qReview.rating + '/10' : ''}</h3>
-                  {qReview.vision && (<><h4 style={SH.h4}>Vision Alignment</h4><div style={SH.p}>{qReview.vision}</div></>)}
-                  {qReview.nextrocks && (<><h4 style={SH.h4}>Next Quarter Rocks</h4><div style={SH.p}>{qReview.nextrocks}</div></>)}
+                  {qReview.vision && (<><h4 style={SH.h4}>{nf ? '5.1 ' : ''}Vision Alignment</h4><div style={SH.p}>{qReview.vision}</div></>)}
+                  {(qReview.nextrocks || nextR.length > 0) && (<>
+                    <h4 style={SH.h4}>{nf ? '5.2 ' : ''}Next Quarter Rocks</h4>
+                    {nextR.map(r => <div key={r.id} style={{fontSize:12, padding:'2px 0'}}><b style={{color:'var(--brand)'}}>R{r.num}</b> {r.title}</div>)}
+                    {qReview.nextrocks && <div style={SH.p}>{qReview.nextrocks}</div>}
+                  </>)}
+                  {nf && (focusQ || qQFields.some(f => qReview[f.k])) && <h4 style={SH.h4}>5.4 Conclude</h4>}
+                  {focusQ && (<><h4 style={SH.h4}>Focus This Quarter</h4><div style={SH.p}>{focusQ}</div></>)}
                   {qQFields.map(f => qReview[f.k] && (
                     <React.Fragment key={f.k}>
                       <h4 style={SH.h4}>{f.label}</h4>
@@ -10874,7 +11417,7 @@ function PrintView({data, onBack}) {
                   {qReview.notes && (<><h4 style={SH.h4}>Closing Notes</h4><div style={SH.p}>{qReview.notes}</div></>)}
                   {qAnyArea && (
                     <div style={{marginTop:10}}>
-                      <h4 style={SH.h4}>Area ratings</h4>
+                      <h4 style={SH.h4}>{nf ? '5.5 Quarter Rating' : 'Area ratings'}</h4>
                       <table style={{width:'100%', borderCollapse:'collapse', fontSize:11}}>
                         <tbody>
                           {areaList.map(a => {
@@ -10898,6 +11441,8 @@ function PrintView({data, onBack}) {
           </section>
         );
       })}
+
+      {hasYrRev && <YearReviewPrint data={data} y={YEAR} SH={SH} head={<SectionHead title={'Year Review ' + YEAR + (yrRev.rating ? ' · ' + yrRev.rating + '/10' : '')}/>}/>}
 
       {ps.length > 0 && (
         <section id="sec-processes" className="print-page-break">
