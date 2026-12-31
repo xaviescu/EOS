@@ -10923,6 +10923,35 @@ function YearReviewPrint({data, y, SH, head}) {
   );
 }
 
+// Puntuación global y por área de cada una de las 13 semanas del trimestre (de los L10)
+function WeeklyRatingsPrint({weeks, qw, areaList, SH}) {
+  const rows = areaList.map(a => ({label: a.label, vals: qw.map(wn => (((weeks[wn] || {}).areaRatings || {})[a.k] || {}).score || null)}))
+    .concat([{label: 'Week rating', total: true, vals: qw.map(wn => (weeks[wn] || {}).rating || null)}]);
+  if (!rows.some(r => r.vals.some(Boolean))) return null;
+  const avg = vals => { const v = vals.filter(Boolean); return v.length ? (v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : '·'; };
+  const c = {...SH.td, textAlign:'center', padding:'6px 1px'};
+  return (
+    <div className="print-section">
+      <h3 style={SH.h3}>Weekly Ratings</h3>
+      <table style={{...SH.table, tableLayout:'fixed'}}>
+        <colgroup><col style={{width:130}}/>{qw.map(wn => <col key={wn}/>)}<col style={{width:48}}/></colgroup>
+        <thead><tr>
+          <th style={SH.th}>Area</th>
+          {qw.map((wn, i) => <th key={wn} style={{...SH.th, textAlign:'center', padding:'6px 1px', fontSize:11}}>W{i + 1}</th>)}
+          <th style={{...SH.th, textAlign:'center', padding:'6px 1px', fontSize:11}}>Avg</th>
+        </tr></thead>
+        <tbody>{rows.map((r, ri) => (
+          <tr key={ri} style={r.total ? {background:'var(--surface-alt)', borderTop:'2px solid var(--border-strong)'} : {}}>
+            <td style={{...SH.td, fontWeight:700}}>{r.label}</td>
+            {r.vals.map((v, i) => <td key={i} style={{...c, fontWeight: r.total ? 700 : 500, color: v ? 'var(--text)' : 'var(--border-strong)'}}>{v || '·'}</td>)}
+            <td style={{...c, fontWeight:700, color:'var(--brand)'}}>{avg(r.vals)}</td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
 // Yearly Events del año en el PDF: resumen, viajes y temas, actividades
 function YearlyEventsPrint({rec, SH, head}) {
   const acts = (rec.acts || []).slice().sort((a, b) => String(a.d).localeCompare(String(b.d)));
@@ -11251,6 +11280,114 @@ function PrintView({data, onBack}) {
           <section key={qKey} id={'sec-' + qKey} className="print-page-break">
             <SectionHead title={qKey.split('-')[1] + ' ' + YEAR}/>
 
+            {(() => {
+              const focusQ = nf ? qFocusThis(data, qKey).text : '';
+              const nextR = nf ? getQuarterRocks(data, nextQKey(qKey)) : [];
+              const qAny = qQFields.some(f => qReview[f.k]) || qReview.focusThis || qReview.issues || qReview.vision ||
+                           qReview.nextrocks || qReview.notes || qReview.rating ||
+                           (qReview.areaRatings && Object.values(qReview.areaRatings).some(ar => ar && (ar.score || ar.note)));
+              if (!qAny) return <h3 style={SH.h3}>Q Review</h3>;
+              const qArs = qReview.areaRatings || {};
+              const qAnyArea = areaList.some(a => qArs[a.k] && (qArs[a.k].score || qArs[a.k].note));
+              return (
+                <div className="print-section">
+                  <h3 style={SH.h3}>Q Review {qReview.rating ? '· ' + qReview.rating + '/10' : ''}</h3>
+                  {qReview.vision && (<><h4 style={SH.h4}>{nf ? '5. ' : ''}Vision Alignment</h4><div style={SH.p}>{qReview.vision}</div></>)}
+                  {(qReview.nextrocks || nextR.length > 0) && (<>
+                    <h4 style={SH.h4}>{nf ? '6. Next Q Rocks' : 'Next Quarter Rocks'}</h4>
+                    {nextR.map(r => <div key={r.id} style={{fontSize:12, padding:'2px 0'}}><b style={{color:'var(--brand)'}}>R{r.num}</b> {r.title}</div>)}
+                    {qReview.nextrocks && <div style={SH.p}>{qReview.nextrocks}</div>}
+                  </>)}
+                  {nf && (focusQ || qQFields.some(f => qReview[f.k])) && <h4 style={SH.h4}>8. Conclude</h4>}
+                  {focusQ && (<><h4 style={SH.h4}>Focus This Quarter</h4><div style={SH.p}>{focusQ}</div></>)}
+                  {qQFields.map(f => qReview[f.k] && (
+                    <React.Fragment key={f.k}>
+                      <h4 style={SH.h4}>{f.label}</h4>
+                      <div style={SH.p}>{qReview[f.k]}</div>
+                    </React.Fragment>
+                  ))}
+                  {qReview.issues && (<><h4 style={SH.h4}>Issues & Learnings</h4><div style={SH.p}>{qReview.issues}</div></>)}
+                  {qReview.notes && (<><h4 style={SH.h4}>Closing Notes</h4><div style={SH.p}>{qReview.notes}</div></>)}
+                  {qAnyArea && (
+                    <div style={{marginTop:10}}>
+                      <h4 style={SH.h4}>{nf ? '9. Q Rating' : 'Area ratings'}</h4>
+                      <table style={{width:'100%', borderCollapse:'collapse', fontSize:11}}>
+                        <tbody>
+                          {areaList.map(a => {
+                            const ar = qArs[a.k];
+                            if (!ar || (!ar.score && !ar.note)) return null;
+                            return (
+                              <tr key={a.k}>
+                                <td style={{padding:'3px 6px', fontWeight:700, width:110, borderBottom:'1px solid var(--surface-alt)'}}>{a.label}</td>
+                                <td style={{padding:'3px 6px', fontWeight:700, color:'var(--brand)', width:50, borderBottom:'1px solid var(--surface-alt)'}}>{ar.score ? ar.score + '/10' : '—'}</td>
+                                <td style={{padding:'3px 6px', color:'var(--text-2)', borderBottom:'1px solid var(--surface-alt)'}}>{ar.note || ''}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            <WeeklyRatingsPrint weeks={weeks} qw={qw} areaList={areaList} SH={SH}/>
+
+            {sc.length > 0 && (
+              <div className="print-section">
+                <h3 style={SH.h3}>Scorecard</h3>
+                <table style={{...SH.table, tableLayout:'fixed'}}>
+                  <colgroup>
+                    <col style={{width:170}}/>
+                    <col style={{width:45}}/>
+                    {qw.map((_, i) => <col key={i}/>)}
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th style={SH.th}>Metric</th>
+                      <th style={{...SH.th, textAlign:'center'}}>Goal</th>
+                      {qw.map((_, i) => <th key={i} style={{...SH.th, textAlign:'center', padding:'6px 1px', fontSize:11}}>W{i + 1}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sc.map(m => {
+                      const isScore = metricIsScore(m);
+                      const goal = parseInt(m.goal || 0);
+                      const hasGoal = !isNaN(goal) && goal > 0;
+                      return (
+                        <tr key={m.id}>
+                          <td style={{...SH.td, fontSize:11, color:'var(--text-2)'}}>{m.metric}{isScore && <span style={{marginLeft:4, color:'var(--muted-soft)', fontWeight:500}}>(avg)</span>}</td>
+                          <td style={{...SH.td, fontWeight:700, color:'var(--brand)', textAlign:'center'}}>{isScore ? '' : (m.goal || '')}</td>
+                          {qw.map(wn => {
+                            if (isScore) {
+                              const avg = weekScoreAvg(m, wn);
+                              return (
+                                <td key={wn} style={{...SH.td, textAlign:'center', fontWeight:700,
+                                                     color: avg == null ? 'var(--border-strong)' : 'var(--brand)',
+                                                     background: avg == null ? 'transparent' : 'var(--info-bg)'}}>
+                                  {avg == null ? '·' : fmtScore(avg, m)}
+                                </td>
+                              );
+                            }
+                            const cnt = weekTickCnt(m, wn);
+                            const ok = hasGoal && cnt >= goal;
+                            return (
+                              <td key={wn} style={{...SH.td, textAlign:'center', fontWeight:700,
+                                                   color: cnt === 0 ? 'var(--border-strong)' : (hasGoal ? (ok ? 'var(--ok-fg)' : 'var(--err-fg)') : 'var(--info-line)'),
+                                                   background: cnt === 0 ? 'transparent' : (hasGoal ? (ok ? 'var(--ok-bg)' : 'var(--err-bg)') : 'var(--info-bg)')}}>
+                                {cnt > 0 ? cnt : '·'}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
             {rocks.length > 0 && (
               <div className="print-section">
                 <h3 style={SH.h3}>Rocks</h3>
@@ -11325,60 +11462,6 @@ function PrintView({data, onBack}) {
               </div>
             )}
 
-            {sc.length > 0 && (
-              <div className="print-section">
-                <h3 style={SH.h3}>Scorecard</h3>
-                <table style={{...SH.table, tableLayout:'fixed'}}>
-                  <colgroup>
-                    <col style={{width:170}}/>
-                    <col style={{width:45}}/>
-                    {qw.map((_, i) => <col key={i}/>)}
-                  </colgroup>
-                  <thead>
-                    <tr>
-                      <th style={SH.th}>Metric</th>
-                      <th style={{...SH.th, textAlign:'center'}}>Goal</th>
-                      {qw.map((_, i) => <th key={i} style={{...SH.th, textAlign:'center', padding:'6px 1px', fontSize:11}}>W{i + 1}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sc.map(m => {
-                      const isScore = metricIsScore(m);
-                      const goal = parseInt(m.goal || 0);
-                      const hasGoal = !isNaN(goal) && goal > 0;
-                      return (
-                        <tr key={m.id}>
-                          <td style={{...SH.td, fontSize:11, color:'var(--text-2)'}}>{m.metric}{isScore && <span style={{marginLeft:4, color:'var(--muted-soft)', fontWeight:500}}>(avg)</span>}</td>
-                          <td style={{...SH.td, fontWeight:700, color:'var(--brand)', textAlign:'center'}}>{isScore ? '' : (m.goal || '')}</td>
-                          {qw.map(wn => {
-                            if (isScore) {
-                              const avg = weekScoreAvg(m, wn);
-                              return (
-                                <td key={wn} style={{...SH.td, textAlign:'center', fontWeight:700,
-                                                     color: avg == null ? 'var(--border-strong)' : 'var(--brand)',
-                                                     background: avg == null ? 'transparent' : 'var(--info-bg)'}}>
-                                  {avg == null ? '·' : fmtScore(avg, m)}
-                                </td>
-                              );
-                            }
-                            const cnt = weekTickCnt(m, wn);
-                            const ok = hasGoal && cnt >= goal;
-                            return (
-                              <td key={wn} style={{...SH.td, textAlign:'center', fontWeight:700,
-                                                   color: cnt === 0 ? 'var(--border-strong)' : (hasGoal ? (ok ? 'var(--ok-fg)' : 'var(--err-fg)') : 'var(--info-line)'),
-                                                   background: cnt === 0 ? 'transparent' : (hasGoal ? (ok ? 'var(--ok-bg)' : 'var(--err-bg)') : 'var(--info-bg)')}}>
-                                {cnt > 0 ? cnt : '·'}
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-
             {(() => {
               const hasW = w => wkQFields.some(f => w[f.k]) || w.headlines || w.conclusionNotes ||
                                 w.rating || (w.areaRatings && Object.values(w.areaRatings).some(ar => ar && (ar.score || ar.note)));
@@ -11386,8 +11469,8 @@ function PrintView({data, onBack}) {
                 .sort((a, b) => parseInt(a) - parseInt(b));
               if (!wksWithContent.length) return null;
               return (
-                <div className="print-section">
-                  <h3 style={SH.h3}>L10 Meetings</h3>
+                <div className="print-page-break">
+                  <h3 style={SH.h3}>{qKey.split('-')[1]} · L10 Meetings</h3>
                   {wksWithContent.map(wn => {
                     const w = weeks[wn];
                     const ars = w.areaRatings || {};
@@ -11445,59 +11528,6 @@ function PrintView({data, onBack}) {
                       </div>
                     );
                   })}
-                </div>
-              );
-            })()}
-
-
-            {(() => {
-              const focusQ = nf ? qFocusThis(data, qKey).text : '';
-              const nextR = nf ? getQuarterRocks(data, nextQKey(qKey)) : [];
-              const qAny = qQFields.some(f => qReview[f.k]) || qReview.focusThis || qReview.issues || qReview.vision ||
-                           qReview.nextrocks || qReview.notes || qReview.rating ||
-                           (qReview.areaRatings && Object.values(qReview.areaRatings).some(ar => ar && (ar.score || ar.note)));
-              if (!qAny) return null;
-              const qArs = qReview.areaRatings || {};
-              const qAnyArea = areaList.some(a => qArs[a.k] && (qArs[a.k].score || qArs[a.k].note));
-              return (
-                <div className="print-section">
-                  <h3 style={SH.h3}>Q Review {qReview.rating ? '· ' + qReview.rating + '/10' : ''}</h3>
-                  {qReview.vision && (<><h4 style={SH.h4}>{nf ? '5. ' : ''}Vision Alignment</h4><div style={SH.p}>{qReview.vision}</div></>)}
-                  {(qReview.nextrocks || nextR.length > 0) && (<>
-                    <h4 style={SH.h4}>{nf ? '6. Next Q Rocks' : 'Next Quarter Rocks'}</h4>
-                    {nextR.map(r => <div key={r.id} style={{fontSize:12, padding:'2px 0'}}><b style={{color:'var(--brand)'}}>R{r.num}</b> {r.title}</div>)}
-                    {qReview.nextrocks && <div style={SH.p}>{qReview.nextrocks}</div>}
-                  </>)}
-                  {nf && (focusQ || qQFields.some(f => qReview[f.k])) && <h4 style={SH.h4}>8. Conclude</h4>}
-                  {focusQ && (<><h4 style={SH.h4}>Focus This Quarter</h4><div style={SH.p}>{focusQ}</div></>)}
-                  {qQFields.map(f => qReview[f.k] && (
-                    <React.Fragment key={f.k}>
-                      <h4 style={SH.h4}>{f.label}</h4>
-                      <div style={SH.p}>{qReview[f.k]}</div>
-                    </React.Fragment>
-                  ))}
-                  {qReview.issues && (<><h4 style={SH.h4}>Issues & Learnings</h4><div style={SH.p}>{qReview.issues}</div></>)}
-                  {qReview.notes && (<><h4 style={SH.h4}>Closing Notes</h4><div style={SH.p}>{qReview.notes}</div></>)}
-                  {qAnyArea && (
-                    <div style={{marginTop:10}}>
-                      <h4 style={SH.h4}>{nf ? '9. Q Rating' : 'Area ratings'}</h4>
-                      <table style={{width:'100%', borderCollapse:'collapse', fontSize:11}}>
-                        <tbody>
-                          {areaList.map(a => {
-                            const ar = qArs[a.k];
-                            if (!ar || (!ar.score && !ar.note)) return null;
-                            return (
-                              <tr key={a.k}>
-                                <td style={{padding:'3px 6px', fontWeight:700, width:110, borderBottom:'1px solid var(--surface-alt)'}}>{a.label}</td>
-                                <td style={{padding:'3px 6px', fontWeight:700, color:'var(--brand)', width:50, borderBottom:'1px solid var(--surface-alt)'}}>{ar.score ? ar.score + '/10' : '—'}</td>
-                                <td style={{padding:'3px 6px', color:'var(--text-2)', borderBottom:'1px solid var(--surface-alt)'}}>{ar.note || ''}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
                 </div>
               );
             })()}
